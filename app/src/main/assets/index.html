@@ -1,0 +1,2371 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Шахматная доска</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Шахматная доска для телефона: играйте против компьютера пяти уровней, анализируйте позиции с подсказками движка и несколькими лучшими вариантами, расставляйте фигуры в редакторе, загружайте и копируйте FEN и PGN. Все ходы касанием или перетаскиванием. Работает в браузере без интернета, как Lichess или Chess.com.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Раскладка: одна колонка для телефона (доска на всю ширину, управление под ней). От 900px доска слева, панель справа. */
+:root {
+  --bg: #EDF0F5; --surface: #FFFFFF; --surface2: #F1F4F9; --fg: #18202C; --muted: #5A6678; --line: #D7DDE7;
+  --accent: #3446C8; --accent-fg: #FFFFFF;
+  --sq-l: #E9EDF4; --sq-d: #8EA3C2; --hl-last: rgba(255, 207, 51, .5); --hl-sel: rgba(52, 70, 200, .45); --hl-chk: rgba(220, 53, 47, .6);
+  --good: #0F7B6C; --alt: #3A6FD8; --bad: #C0332F;
+  --font-display: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-text: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0E1219; --surface: #171D27; --surface2: #202837; --fg: #E7ECF4; --muted: #9AA7BA; --line: #2A3445;
+    --accent: #8B99FF; --accent-fg: #0E1219;
+    --sq-l: #C9D2E0; --sq-d: #5B7191; --hl-last: rgba(255, 207, 51, .42); --hl-sel: rgba(139, 153, 255, .55);
+    --good: #35C2AE; --alt: #6F9BFF; --bad: #FF6B66; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0E1219; --surface: #171D27; --surface2: #202837; --fg: #E7ECF4; --muted: #9AA7BA; --line: #2A3445;
+  --accent: #8B99FF; --accent-fg: #0E1219;
+  --sq-l: #C9D2E0; --sq-d: #5B7191; --hl-last: rgba(255, 207, 51, .42); --hl-sel: rgba(139, 153, 255, .55);
+  --good: #35C2AE; --alt: #6F9BFF; --bad: #FF6B66; color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.45 var(--font-text);
+  padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); padding-block: 10px 28px; }
+button, textarea { font: inherit; color: inherit; }
+button { touch-action: manipulation; }
+button:disabled { opacity: .4; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); margin: 0; font-size: 13.5px; }
+[hidden] { display: none !important; }
+
+.app { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+h1 { font: 700 20px/1.1 var(--font-display); margin: 0; letter-spacing: -0.01em; }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.tab { min-height: 44px; border: 0; background: transparent; cursor: pointer; font-weight: 500; font-size: 14.5px; }
+.tab + .tab { border-left: 1px solid var(--line); }
+.tab[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+
+.status { margin: 0; font-size: 14.5px; font-weight: 500; min-height: 22px; }
+.status.busy::after { content: ""; display: inline-block; width: 10px; height: 10px; margin-left: 8px; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent; animation: spin .8s linear infinite; vertical-align: -1px; }
+.status.over { color: var(--accent); font-weight: 600; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.best { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 12px; background: color-mix(in srgb, var(--good) 14%, var(--surface)); border: 1px solid color-mix(in srgb, var(--good) 45%, transparent); }
+.best-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.best-txt strong { font-size: 20px; font-weight: 600; }
+.best .btn { min-height: 44px; flex: none; }
+.boardwrap { display: flex; gap: 6px; align-items: stretch; }
+.evalbar { width: 14px; border-radius: 5px; overflow: hidden; position: relative; background: #263042; flex: none; }
+.evalbar::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: var(--w, 50%); background: #F1F4F9; transition: height .25s; }
+.evalbar.flip::before { bottom: auto; top: 0; }
+.board { flex: 1; min-width: 0; aspect-ratio: 1; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); position: relative; border-radius: 6px; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: none; }
+.sq { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; }
+.sq.l { background: var(--sq-l); } .sq.d { background: var(--sq-d); }
+.sq.last::before, .sq.sel::before, .sq.chk::before { content: ""; position: absolute; inset: 0; }
+.sq.last::before { background: var(--hl-last); } .sq.sel::before { background: var(--hl-sel); }
+.sq.chk::before { background: radial-gradient(circle, var(--hl-chk) 0%, transparent 75%); }
+.pc { position: relative; z-index: 1; font-size: calc(var(--sq, 44px) * 0.86); line-height: 1; pointer-events: none;
+  font-family: "Noto Sans Symbols 2", "Segoe UI Symbol", "Apple Symbols", "DejaVu Sans", "Arial Unicode MS", sans-serif; }
+.pc.w { color: #fff; text-shadow: 0 0 2px #000, 0 0 1px #000, 0 1px 1px rgba(0,0,0,.85); }
+.pc.b { color: #161B24; text-shadow: 0 0 1px rgba(255,255,255,.6); }
+.ghost { position: fixed; z-index: 50; pointer-events: none; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.co { position: absolute; z-index: 2; font: 500 9.5px/1 var(--font-mono); font-style: normal; pointer-events: none; }
+.sq.l .co { color: var(--sq-d); } .sq.d .co { color: var(--sq-l); }
+.co.rk { top: 2px; left: 2px; } .co.fl { bottom: 2px; right: 2px; }
+.tg { position: absolute; z-index: 2; width: 30%; height: 30%; border-radius: 50%; background: rgba(20, 28, 40, .3); pointer-events: none; }
+.tg.cap { width: 92%; height: 92%; background: transparent; border: 4px solid rgba(20, 28, 40, .3); }
+.arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+.ar line { stroke-linecap: butt; } .ar.a0 line { stroke: var(--good); } .ar.a0 polygon { fill: var(--good); }
+.ar.a1 line, .ar.a2 line { stroke: var(--alt); } .ar.a1 polygon, .ar.a2 polygon { fill: var(--alt); }
+.ar.a0 { opacity: .9; } .ar.a1 { opacity: .65; } .ar.a2 { opacity: .5; }
+
+.promo { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: rgba(10, 14, 20, .55); border-radius: 6px; }
+.promo-box { background: var(--surface); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.pcrow { display: flex; gap: 8px; }
+.pcbtn { width: 56px; height: 56px; border: 1px solid var(--line); border-radius: 10px; background: var(--sq-d); cursor: pointer; display: grid; place-items: center; }
+.pcbtn .pc { font-size: 40px; }
+.boardbox { position: relative; }
+
+.nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.row { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn, .ibtn { min-height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; font-weight: 500; font-size: 14px; padding: 0 12px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.btn[aria-pressed="true"], .seg[aria-pressed="true"], .tool[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.row .btn { flex: 1; white-space: nowrap; }
+.ibtn { display: grid; place-items: center; padding: 0; }
+.ibtn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px; min-width: 0; }
+h2 { font: 600 11.5px/1.2 var(--font-text); text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 0 0 8px; }
+.cardhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.cardhead h2 { margin: 0; }
+.evtxt { font-size: 13px; font-weight: 500; }
+.ln { width: 100%; display: flex; align-items: baseline; gap: 10px; text-align: left; border: 0; background: transparent; border-radius: 8px; padding: 9px 6px; cursor: pointer; min-height: 44px; }
+.ln + .ln { border-top: 1px solid var(--line); }
+.ln:hover { background: var(--surface2); }
+.ln .sc { flex: none; min-width: 3.4rem; font-weight: 500; font-size: 14px; }
+.ln .sc.best { color: var(--good); }
+.ln .pv { flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere; line-height: 1.4; }
+.ln .dp { flex: none; color: var(--muted); font-size: 11.5px; }
+
+.movelist { display: flex; flex-wrap: nowrap; gap: 2px; overflow-x: auto; padding-bottom: 4px; align-items: center; scrollbar-width: thin; }
+.mn { flex: none; color: var(--muted); font-size: 12px; padding: 0 2px 0 6px; }
+.mv { flex: none; border: 0; background: transparent; border-radius: 6px; padding: 0 8px; min-height: 40px; cursor: pointer; font-size: 14px; }
+.mv:hover { background: var(--surface2); }
+.mv.on, .mv.on:hover { background: var(--accent); color: var(--accent-fg); }
+
+.palette { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.tool { min-height: 46px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); cursor: pointer; display: grid; place-items: center; padding: 0; font-size: 12px; }
+.tool .pc { font-size: 30px; }
+.tool .pc.w { text-shadow: 0 0 2px #000, 0 0 1px #000; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field > label, .lbl { font-size: 12.5px; color: var(--muted); }
+.seg-group { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.seg { flex: 1; min-height: 44px; padding: 0 6px; border: 0; background: transparent; cursor: pointer; font-size: 13.5px; }
+.seg + .seg { border-left: 1px solid var(--line); }
+.castle { flex-wrap: wrap; } .castle .seg { flex: 1 1 50%; white-space: nowrap; border-top: 1px solid var(--line); } .castle .seg:nth-child(-n+2) { border-top: 0; } .castle .seg:nth-child(3) { border-left: 0; }
+.err { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 13px; color: var(--bad); background: color-mix(in srgb, var(--bad) 10%, transparent); }
+
+.sheet { position: fixed; inset: 0; z-index: 40; background: rgba(8, 12, 18, .55); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-in { width: 100%; max-width: 560px; max-height: 92%; overflow-y: auto; background: var(--surface); border-radius: 16px 16px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
+.sheet h3 { margin: 0; font: 700 18px/1.2 var(--font-display); }
+textarea { width: 100%; min-height: 86px; resize: vertical; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface2); font-family: var(--font-mono); font-size: 12.5px; line-height: 1.45; }
+
+html[data-mode="play"] [data-mode-only]:not([data-mode-only~="play"]),
+html[data-mode="analyse"] [data-mode-only]:not([data-mode-only~="analyse"]),
+html[data-mode="edit"] [data-mode-only]:not([data-mode-only~="edit"]) { display: none !important; }
+html[data-mode="edit"] .nav-hide { display: none; }
+
+.col2 { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+@media (min-width: 900px) {
+  body { padding-top: 24px; }
+  .app { max-width: 1000px; display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr); column-gap: 24px; align-items: start; }
+  .app > .top, .app > .tabs { grid-column: 1 / -1; }
+  .app > .tabs { max-width: 560px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+</head><body><div class="app">
+  <div class="top">
+    <h1>Шахматная доска</h1>
+    <button type="button" class="btn" data-act="io" style="min-height:40px">Позиция и партия</button>
+  </div>
+  <div class="tabs" role="group" aria-label="Режим">
+    <button type="button" class="tab" data-mode="play" aria-pressed="true">Играть</button>
+    <button type="button" class="tab" data-mode="analyse" aria-pressed="false">За двоих</button>
+    <button type="button" class="tab" data-mode="edit" aria-pressed="false">Редактор</button>
+  </div>
+
+  <div class="col2">
+    <p id="status" class="status" aria-live="polite"></p>
+    <div id="best" class="best" hidden>
+      <div class="best-txt"><span id="bestWho" class="lbl"></span><strong id="bestMove" class="mono"></strong><span id="bestEval" class="mono muted"></span></div>
+      <button type="button" id="bestPlay" class="btn primary">Сыграть</button>
+    </div>
+    <div class="boardbox">
+      <div class="boardwrap">
+        <div id="evalbar" class="evalbar" role="img" aria-label="Оценка позиции"></div>
+        <div id="board" class="board" role="application" aria-label="Шахматная доска"></div>
+      </div>
+      <div id="promo" class="promo" hidden>
+        <div class="promo-box"><div class="lbl" style="color:var(--fg)">Превратить пешку в…</div><div id="promoOpts" class="pcrow"></div><button type="button" id="promoCancel" class="btn">Отмена</button></div>
+      </div>
+    </div>
+
+    <div class="nav nav-hide" data-mode-only="play analyse">
+      <button type="button" class="ibtn" data-act="first" aria-label="В начало"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5l-8 7 8 7"/></svg></button>
+      <button type="button" class="ibtn" data-act="prev" aria-label="Ход назад"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button type="button" class="ibtn" data-act="next" aria-label="Ход вперёд"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button type="button" class="ibtn" data-act="last" aria-label="В конец"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l8 7-8 7"/></svg></button>
+      <button type="button" class="ibtn" data-act="flip" aria-label="Перевернуть доску"><svg viewBox="0 0 24 24"><path d="M7 4v14M7 18l-3-3M7 18l3-3M17 20V6M17 6l-3 3M17 6l3 3"/></svg></button>
+    </div>
+
+    <div class="row" data-mode-only="play">
+      <button type="button" class="btn" data-act="new">Новая игра</button>
+      <button type="button" class="btn" id="undo" data-act="undo">Отменить ход</button>
+      <button type="button" class="btn primary" data-act="hint">Подсказка</button>
+    </div>
+    <div class="row" data-mode-only="analyse">
+      <button type="button" class="btn" id="engToggle" aria-pressed="true">Движок включён</button>
+      <button type="button" class="btn" data-act="undo">Отменить ход</button>
+    </div>
+
+    <div data-mode-only="edit" class="col2">
+      <div class="card">
+        <h2>Фигуры</h2>
+        <div class="palette" id="palette">
+          <button type="button" class="tool" data-tool="move" aria-label="Не ставить фигуру" aria-pressed="true">Курсор</button>
+          <button type="button" class="tool" data-tool="5" aria-label="Белый ферзь"><span class="pc w">&#9819;</span></button>
+          <button type="button" class="tool" data-tool="4" aria-label="Белая ладья"><span class="pc w">&#9820;</span></button>
+          <button type="button" class="tool" data-tool="3" aria-label="Белый слон"><span class="pc w">&#9821;</span></button>
+          <button type="button" class="tool" data-tool="2" aria-label="Белый конь"><span class="pc w">&#9822;</span></button>
+          <button type="button" class="tool" data-tool="1" aria-label="Белая пешка"><span class="pc w">&#9823;&#xFE0E;</span></button>
+          <button type="button" class="tool" data-tool="6" aria-label="Белый король"><span class="pc w">&#9818;</span></button>
+          <button type="button" class="tool" data-tool="erase" aria-label="Стереть">Стереть</button>
+          <button type="button" class="tool" data-tool="13" aria-label="Чёрный ферзь"><span class="pc b">&#9819;</span></button>
+          <button type="button" class="tool" data-tool="12" aria-label="Чёрная ладья"><span class="pc b">&#9820;</span></button>
+          <button type="button" class="tool" data-tool="11" aria-label="Чёрный слон"><span class="pc b">&#9821;</span></button>
+          <button type="button" class="tool" data-tool="10" aria-label="Чёрный конь"><span class="pc b">&#9822;</span></button>
+          <button type="button" class="tool" data-tool="9" aria-label="Чёрная пешка"><span class="pc b">&#9823;&#xFE0E;</span></button>
+          <button type="button" class="tool" data-tool="14" aria-label="Чёрный король"><span class="pc b">&#9818;</span></button>
+        </div>
+        <p class="muted" style="margin-top:8px">Выберите фигуру и нажимайте на клетки. Повторное нажатие убирает фигуру.</p>
+      </div>
+      <div class="card field">
+        <label>Чей ход</label>
+        <div class="seg-group" role="group"><button type="button" class="seg" data-side="0" aria-pressed="true">Белых</button><button type="button" class="seg" data-side="8" aria-pressed="false">Чёрных</button></div>
+        <label>Рокировка разрешена</label>
+        <div class="seg-group castle" role="group"><button type="button" class="seg" data-cast="1">Белым O-O</button><button type="button" class="seg" data-cast="2">Белым O-O-O</button><button type="button" class="seg" data-cast="4">Чёрным O-O</button><button type="button" class="seg" data-cast="8">Чёрным O-O-O</button></div>
+      </div>
+      <p id="editMsg" class="err" role="alert" hidden></p>
+      <div class="row"><button type="button" class="btn" data-act="clear">Очистить</button><button type="button" class="btn" data-act="start">Начальная</button><button type="button" class="btn" data-act="flip">Повернуть</button></div>
+      <button type="button" class="btn primary" data-act="done">Готово: анализировать</button>
+    </div>
+  </div>
+
+  <div class="col2">
+    <div class="card" id="linesCard" hidden>
+      <div class="cardhead"><h2>Лучший ход</h2><span id="evtxt" class="evtxt mono"></span></div>
+      <div id="lines"></div>
+      <p class="muted" style="margin-top:6px">Нажмите на строку, чтобы сыграть этот ход.</p>
+    </div>
+    <div class="card" data-mode-only="play analyse"><h2>Ходы</h2><div id="movelist" class="movelist"></div></div>
+    <p class="muted" data-mode-only="play analyse">В режиме «За двоих» вы ходите и за белых, и за чёрных, а движок после каждого хода показывает один лучший ход для стороны, которая ходит. Он работает на вашем устройстве и сильнее среднего любителя, но слабее Stockfish и тем более слабее топ-игроков. Для оценки сложной позиции перепроверяйте его выводы.</p>
+  </div>
+</div>
+
+<div id="sheetNew" class="sheet" hidden>
+  <div class="sheet-in">
+    <h3>Новая игра</h3>
+    <div class="field"><label>Ваш цвет</label>
+      <div class="seg-group" role="group"><button type="button" class="seg" data-color="w" aria-pressed="true">Белые</button><button type="button" class="seg" data-color="b" aria-pressed="false">Чёрные</button><button type="button" class="seg" data-color="r" aria-pressed="false">Случайно</button></div>
+    </div>
+    <div class="field"><label>Сила компьютера</label><div id="levels" class="seg-group" role="group" style="flex-wrap:wrap"></div></div>
+    <div class="row"><button type="button" class="btn" data-act="closeSheet">Отмена</button><button type="button" id="startGame" class="btn primary">Начать</button></div>
+  </div>
+</div>
+
+<div id="sheetIO" class="sheet" hidden>
+  <div class="sheet-in">
+    <h3>Позиция и партия</h3>
+    <div class="field"><label for="fenBox">Позиция (FEN)</label><textarea id="fenBox" spellcheck="false" autocomplete="off" autocapitalize="off" style="min-height:64px"></textarea>
+      <div class="row"><button type="button" class="btn" data-act="copyFen">Копировать</button><button type="button" class="btn primary" data-act="loadFen">Загрузить FEN</button></div></div>
+    <div class="field"><label for="pgnBox">Партия (PGN)</label><textarea id="pgnBox" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      <div class="row"><button type="button" class="btn" data-act="copyPgn">Копировать</button><button type="button" class="btn primary" data-act="loadPgn">Загрузить PGN</button></div></div>
+    <p id="ioMsg" class="err" role="alert" hidden></p>
+    <button type="button" class="btn" data-act="closeSheet">Закрыть</button>
+  </div>
+</div>
+
+<script id="engine-src" type="text/plain">/* ---------- Шахматное ядро (доска 0x88), хеширование и поиск ---------- */
+const P = 1, N = 2, B = 3, R = 4, Q = 5, K = 6;
+const FILES = 'abcdefgh', PIECE_LETTERS = 'PNBRQK';
+const D_KNIGHT = [33, 31, 18, 14, -14, -18, -31, -33];
+const D_BISHOP = [17, 15, -15, -17];
+const D_ROOK = [16, -16, 1, -1];
+const D_KING = [17, 16, 15, 1, -1, -15, -16, -17];
+const CAST_MASK = new Uint8Array(128).fill(15);
+CAST_MASK[0] = 13; CAST_MASK[7] = 14; CAST_MASK[4] = 12;
+CAST_MASK[112] = 7; CAST_MASK[119] = 11; CAST_MASK[116] = 3;
+const F_CAP = 1 << 17, F_EP = 1 << 18, F_CASTLE = 1 << 19, F_DBL = 1 << 20;
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const MATE = 30000, INF = 32000, MAXPLY = 100;
+
+function mk(from, to, promo, flags) { return from | (to << 7) | (promo << 14) | flags; }
+function sqName(sq) { return FILES[sq & 7] + ((sq >> 4) + 1); }
+function sqFromName(s) { return (s.charCodeAt(1) - 49) * 16 + (s.charCodeAt(0) - 97); }
+
+/* Zobrist */
+let zs = 0x2545F491 | 0;
+function rnd32() { zs ^= zs << 13; zs ^= zs >>> 17; zs ^= zs << 5; return zs | 0; }
+const ZP_LO = new Int32Array(2048), ZP_HI = new Int32Array(2048);
+const ZC_LO = new Int32Array(16), ZC_HI = new Int32Array(16);
+const ZE_LO = new Int32Array(8), ZE_HI = new Int32Array(8);
+for (let i = 0; i < 2048; i++) { ZP_LO[i] = rnd32(); ZP_HI[i] = rnd32(); }
+for (let i = 0; i < 16; i++) { ZC_LO[i] = rnd32(); ZC_HI[i] = rnd32(); }
+for (let i = 0; i < 8; i++) { ZE_LO[i] = rnd32(); ZE_HI[i] = rnd32(); }
+const ZS_LO = rnd32(), ZS_HI = rnd32();
+
+class Position {
+  constructor(fen) {
+    this.board = new Int8Array(128);
+    this.ksq = [4, 116];
+    this.side = 0; this.castling = 0; this.ep = -1; this.half = 0; this.full = 1;
+    this.hlo = 0; this.hhi = 0;
+    this.sp = 0;
+    this.uMove = new Int32Array(2048);
+    this.uCap = new Int8Array(2048);
+    this.uCast = new Uint8Array(2048);
+    this.uEp = new Int16Array(2048);
+    this.uHalf = new Int16Array(2048);
+    this.uHlo = new Int32Array(2048);
+    this.uHhi = new Int32Array(2048);
+    this.setFen(fen || START_FEN);
+  }
+
+  setFen(fen) {
+    const parts = fen.trim().split(/\s+/);
+    if (parts.length < 2) throw new Error('Некорректный FEN');
+    this.board.fill(0);
+    this.sp = 0;
+    let r = 7, f = 0, kings = 0;
+    for (const ch of parts[0]) {
+      if (ch === '/') { r--; f = 0; }
+      else if (ch >= '1' && ch <= '8') f += +ch;
+      else {
+        const lower = ch.toLowerCase();
+        const t = 'pnbrqk'.indexOf(lower) + 1;
+        if (!t || r < 0 || f > 7) throw new Error('Некорректный FEN');
+        const color = ch === lower ? 8 : 0;
+        const sq = r * 16 + f;
+        this.board[sq] = t | color;
+        if (t === K) {
+          this.ksq[color >> 3] = sq;
+          kings += (color ? 20 : 1);
+        }
+        f++;
+      }
+    }
+    if (kings !== 21) throw new Error('В позиции должно быть по одному королю каждого цвета');
+    this.side = parts[1] === 'b' ? 8 : 0;
+    const c = parts[2] || '-';
+    this.castling = (c.includes('K') ? 1 : 0) | (c.includes('Q') ? 2 : 0) | (c.includes('k') ? 4 : 0) | (c.includes('q') ? 8 : 0);
+    this.ep = (parts[3] && parts[3] !== '-' && /^[a-h][36]$/.test(parts[3])) ? sqFromName(parts[3]) : -1;
+    this.half = parseInt(parts[4] || '0', 10) || 0;
+    this.full = parseInt(parts[5] || '1', 10) || 1;
+    this.computeHash();
+  }
+
+  computeHash() {
+    let lo = 0, hi = 0;
+    const b = this.board;
+    for (let sq = 0; sq < 120; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      const p = b[sq];
+      if (p) { const k = p * 128 + sq; lo ^= ZP_LO[k]; hi ^= ZP_HI[k]; }
+    }
+    lo ^= ZC_LO[this.castling]; hi ^= ZC_HI[this.castling];
+    if (this.ep >= 0) { lo ^= ZE_LO[this.ep & 7]; hi ^= ZE_HI[this.ep & 7]; }
+    if (this.side) { lo ^= ZS_LO; hi ^= ZS_HI; }
+    this.hlo = lo | 0; this.hhi = hi | 0;
+  }
+
+  fen() {
+    let s = '';
+    for (let r = 7; r >= 0; r--) {
+      let e = 0;
+      for (let f = 0; f < 8; f++) {
+        const p = this.board[r * 16 + f];
+        if (!p) { e++; continue; }
+        if (e) { s += e; e = 0; }
+        const ch = 'pnbrqk'[(p & 7) - 1];
+        s += (p & 8) ? ch : ch.toUpperCase();
+      }
+      if (e) s += e;
+      if (r) s += '/';
+    }
+    let c = '';
+    if (this.castling & 1) c += 'K';
+    if (this.castling & 2) c += 'Q';
+    if (this.castling & 4) c += 'k';
+    if (this.castling & 8) c += 'q';
+    return s + ' ' + (this.side ? 'b' : 'w') + ' ' + (c || '-') + ' ' + (this.ep >= 0 ? sqName(this.ep) : '-') + ' ' + this.half + ' ' + this.full;
+  }
+
+  attacked(sq, by) {
+    const b = this.board;
+    let s;
+    if (by === 0) {
+      s = sq - 15; if (!(s & 0x88) && b[s] === P) return true;
+      s = sq - 17; if (!(s & 0x88) && b[s] === P) return true;
+    } else {
+      s = sq + 15; if (!(s & 0x88) && b[s] === (P | 8)) return true;
+      s = sq + 17; if (!(s & 0x88) && b[s] === (P | 8)) return true;
+    }
+    for (let i = 0; i < 8; i++) {
+      s = sq + D_KNIGHT[i]; if (!(s & 0x88) && b[s] === (N | by)) return true;
+      s = sq + D_KING[i]; if (!(s & 0x88) && b[s] === (K | by)) return true;
+    }
+    for (let i = 0; i < 4; i++) {
+      let d = D_BISHOP[i];
+      s = sq + d;
+      while (!(s & 0x88)) {
+        const p = b[s];
+        if (p) { if (p === (B | by) || p === (Q | by)) return true; break; }
+        s += d;
+      }
+      d = D_ROOK[i];
+      s = sq + d;
+      while (!(s & 0x88)) {
+        const p = b[s];
+        if (p) { if (p === (R | by) || p === (Q | by)) return true; break; }
+        s += d;
+      }
+    }
+    return false;
+  }
+
+  inCheck() { return this.attacked(this.ksq[this.side >> 3], this.side ^ 8); }
+
+  gen(caps, out) {
+    const b = this.board, side = this.side, opp = side ^ 8;
+    let n = 0;
+    for (let sq = 0; sq < 120; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      const p = b[sq];
+      if (!p || (p & 8) !== side) continue;
+      const t = p & 7;
+      if (t === P) {
+        const dir = side === 0 ? 16 : -16;
+        const startRank = side === 0 ? 1 : 6;
+        const promoRank = side === 0 ? 7 : 0;
+        const to1 = sq + dir;
+        if (!(to1 & 0x88) && b[to1] === 0) {
+          if ((to1 >> 4) === promoRank) {
+            out[n++] = mk(sq, to1, Q, 0);
+            if (!caps) { out[n++] = mk(sq, to1, R, 0); out[n++] = mk(sq, to1, B, 0); out[n++] = mk(sq, to1, N, 0); }
+          } else if (!caps) {
+            out[n++] = mk(sq, to1, 0, 0);
+            if ((sq >> 4) === startRank) {
+              const to2 = to1 + dir;
+              if (b[to2] === 0) out[n++] = mk(sq, to2, 0, F_DBL);
+            }
+          }
+        }
+        for (let k = -1; k <= 1; k += 2) {
+          const to = sq + dir + k;
+          if (to & 0x88) continue;
+          const c = b[to];
+          if (c && (c & 8) === opp) {
+            if ((to >> 4) === promoRank) {
+              out[n++] = mk(sq, to, Q, F_CAP);
+              if (!caps) { out[n++] = mk(sq, to, R, F_CAP); out[n++] = mk(sq, to, B, F_CAP); out[n++] = mk(sq, to, N, F_CAP); }
+            } else out[n++] = mk(sq, to, 0, F_CAP);
+          } else if (!c && to === this.ep) {
+            out[n++] = mk(sq, to, 0, F_CAP | F_EP);
+          }
+        }
+      } else if (t === N || t === K) {
+        const offs = t === N ? D_KNIGHT : D_KING;
+        for (let i = 0; i < 8; i++) {
+          const to = sq + offs[i];
+          if (to & 0x88) continue;
+          const c = b[to];
+          if (c === 0) { if (!caps) out[n++] = mk(sq, to, 0, 0); }
+          else if ((c & 8) === opp) out[n++] = mk(sq, to, 0, F_CAP);
+        }
+      } else {
+        const dirs = t === B ? D_BISHOP : t === R ? D_ROOK : D_KING;
+        const cnt = dirs.length;
+        for (let i = 0; i < cnt; i++) {
+          const d = dirs[i];
+          let to = sq + d;
+          while (!(to & 0x88)) {
+            const c = b[to];
+            if (c === 0) { if (!caps) out[n++] = mk(sq, to, 0, 0); }
+            else { if ((c & 8) === opp) out[n++] = mk(sq, to, 0, F_CAP); break; }
+            to += d;
+          }
+        }
+      }
+    }
+    if (!caps) {
+      if (side === 0 && b[4] === K) {
+        if ((this.castling & 1) && b[5] === 0 && b[6] === 0 && b[7] === R &&
+          !this.attacked(4, 8) && !this.attacked(5, 8) && !this.attacked(6, 8)) out[n++] = mk(4, 6, 0, F_CASTLE);
+        if ((this.castling & 2) && b[1] === 0 && b[2] === 0 && b[3] === 0 && b[0] === R &&
+          !this.attacked(4, 8) && !this.attacked(3, 8) && !this.attacked(2, 8)) out[n++] = mk(4, 2, 0, F_CASTLE);
+      } else if (side === 8 && b[116] === (K | 8)) {
+        if ((this.castling & 4) && b[117] === 0 && b[118] === 0 && b[119] === (R | 8) &&
+          !this.attacked(116, 0) && !this.attacked(117, 0) && !this.attacked(118, 0)) out[n++] = mk(116, 118, 0, F_CASTLE);
+        if ((this.castling & 8) && b[113] === 0 && b[114] === 0 && b[115] === 0 && b[112] === (R | 8) &&
+          !this.attacked(116, 0) && !this.attacked(115, 0) && !this.attacked(114, 0)) out[n++] = mk(116, 114, 0, F_CASTLE);
+      }
+    }
+    return n;
+  }
+
+  make(m) {
+    const b = this.board, from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7, side = this.side;
+    const piece = b[from];
+    let cap = b[to];
+    const sp = this.sp++;
+    this.uMove[sp] = m; this.uCast[sp] = this.castling; this.uEp[sp] = this.ep; this.uHalf[sp] = this.half;
+    this.uHlo[sp] = this.hlo; this.uHhi[sp] = this.hhi;
+    let lo = this.hlo, hi = this.hhi, k = piece * 128 + from;
+    lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+    b[from] = 0;
+    if (m & F_EP) {
+      const cs = to + (side === 0 ? -16 : 16);
+      cap = b[cs]; b[cs] = 0;
+      k = cap * 128 + cs; lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+    } else if (cap) {
+      k = cap * 128 + to; lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+    }
+    this.uCap[sp] = cap;
+    const placed = promo ? (promo | side) : piece;
+    b[to] = placed;
+    k = placed * 128 + to; lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+    if (m & F_CASTLE) {
+      const rook = R | side;
+      let rf, rt;
+      if (to > from) { rf = to + 1; rt = to - 1; } else { rf = to - 2; rt = to + 1; }
+      b[rt] = b[rf]; b[rf] = 0;
+      k = rook * 128 + rf; lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+      k = rook * 128 + rt; lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+    }
+    if ((piece & 7) === K) this.ksq[side >> 3] = to;
+    const oc = this.castling, nc = oc & CAST_MASK[from] & CAST_MASK[to];
+    if (nc !== oc) { lo ^= ZC_LO[oc] ^ ZC_LO[nc]; hi ^= ZC_HI[oc] ^ ZC_HI[nc]; this.castling = nc; }
+    if (this.ep >= 0) { lo ^= ZE_LO[this.ep & 7]; hi ^= ZE_HI[this.ep & 7]; }
+    this.ep = (m & F_DBL) ? (from + to) >> 1 : -1;
+    if (this.ep >= 0) { lo ^= ZE_LO[this.ep & 7]; hi ^= ZE_HI[this.ep & 7]; }
+    lo ^= ZS_LO; hi ^= ZS_HI;
+    this.hlo = lo; this.hhi = hi;
+    this.half = ((piece & 7) === P || cap) ? 0 : this.half + 1;
+    if (side === 8) this.full++;
+    this.side = side ^ 8;
+  }
+
+  unmake() {
+    const sp = --this.sp, m = this.uMove[sp], b = this.board;
+    this.hlo = this.uHlo[sp]; this.hhi = this.uHhi[sp];
+    if (m === 0) {
+      this.side ^= 8; this.ep = this.uEp[sp]; this.half = this.uHalf[sp];
+      return;
+    }
+    const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7;
+    this.side ^= 8;
+    const side = this.side;
+    let piece = b[to];
+    if (promo) piece = P | side;
+    b[from] = piece;
+    if (m & F_EP) { b[to] = 0; b[to + (side === 0 ? -16 : 16)] = this.uCap[sp]; }
+    else b[to] = this.uCap[sp];
+    if (m & F_CASTLE) {
+      if (to > from) { b[to + 1] = b[to - 1]; b[to - 1] = 0; }
+      else { b[to - 2] = b[to + 1]; b[to + 1] = 0; }
+    }
+    if ((piece & 7) === K) this.ksq[side >> 3] = from;
+    this.castling = this.uCast[sp]; this.ep = this.uEp[sp]; this.half = this.uHalf[sp];
+    if (side === 8) this.full--;
+  }
+
+  makeNull() {
+    const sp = this.sp++;
+    this.uMove[sp] = 0; this.uEp[sp] = this.ep; this.uHalf[sp] = this.half;
+    this.uHlo[sp] = this.hlo; this.uHhi[sp] = this.hhi;
+    if (this.ep >= 0) { this.hlo ^= ZE_LO[this.ep & 7]; this.hhi ^= ZE_HI[this.ep & 7]; }
+    this.hlo ^= ZS_LO; this.hhi ^= ZS_HI;
+    this.ep = -1; this.half++; this.side ^= 8;
+  }
+
+  // Повторение позиции (учитывает историю, переданную через make)
+  isRepetition() {
+    const lim = Math.max(0, this.sp - this.half);
+    for (let i = this.sp - 2; i >= lim; i -= 2) {
+      if (this.uHlo[i] === this.hlo && this.uHhi[i] === this.hhi) return true;
+    }
+    return false;
+  }
+
+  repetitionCount() {
+    let c = 1;
+    for (let i = this.sp - 2; i >= 0; i -= 2) {
+      if (this.uHlo[i] === this.hlo && this.uHhi[i] === this.hhi) c++;
+    }
+    return c;
+  }
+
+  legalMoves() {
+    const buf = new Int32Array(256);
+    const n = this.gen(false, buf);
+    const mover = this.side, res = [];
+    for (let i = 0; i < n; i++) {
+      this.make(buf[i]);
+      const ok = !this.attacked(this.ksq[mover >> 3], this.side);
+      this.unmake();
+      if (ok) res.push(buf[i]);
+    }
+    return res;
+  }
+
+  san(m, legal) {
+    const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7;
+    const piece = this.board[from] & 7;
+    let s = '';
+    if (m & F_CASTLE) s = to > from ? 'O-O' : 'O-O-O';
+    else {
+      if (piece !== P) {
+        s += PIECE_LETTERS[piece - 1];
+        let amb = false, sameFile = false, sameRank = false;
+        for (const o of legal) {
+          if (o === m) continue;
+          if (((o >> 7) & 127) === to && (this.board[o & 127] & 7) === piece) {
+            amb = true;
+            if ((o & 7) === (from & 7)) sameFile = true;
+            if (((o & 127) >> 4) === (from >> 4)) sameRank = true;
+          }
+        }
+        if (amb) {
+          if (!sameFile) s += FILES[from & 7];
+          else if (!sameRank) s += String((from >> 4) + 1);
+          else s += sqName(from);
+        }
+      } else if (m & F_CAP) s += FILES[from & 7];
+      if (m & F_CAP) s += 'x';
+      s += sqName(to);
+      if (promo) s += '=' + PIECE_LETTERS[promo - 1];
+    }
+    this.make(m);
+    if (this.inCheck()) s += this.legalMoves().length ? '+' : '#';
+    this.unmake();
+    return s;
+  }
+}
+
+/* ---------- Оценка ---------- */
+const VAL = [0, 100, 320, 330, 500, 900, 0];
+const PST = [null,
+  [0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10, 25, 25, 10, 5, 5, 0, 0, 0, 20, 20, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10, -20, -20, 10, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0],
+  [-50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0, 0, 0, 0, -20, -40, -30, 0, 10, 15, 15, 10, 0, -30, -30, 5, 15, 20, 20, 15, 5, -30, -30, 0, 15, 20, 20, 15, 0, -30, -30, 5, 10, 15, 15, 10, 5, -30, -40, -20, 0, 5, 5, 0, -20, -40, -50, -40, -30, -30, -30, -30, -40, -50],
+  [-20, -10, -10, -10, -10, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 10, 10, 5, 0, -10, -10, 5, 5, 10, 10, 5, 5, -10, -10, 0, 10, 10, 10, 10, 0, -10, -10, 10, 10, 10, 10, 10, 10, -10, -10, 5, 0, 0, 0, 0, 5, -10, -20, -10, -10, -10, -10, -10, -10, -20],
+  [0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 10, 10, 10, 5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, 0, 0, 0, 5, 5, 0, 0, 0],
+  [-20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 5, 5, 5, 0, -10, -5, 0, 5, 5, 5, 5, 0, -5, 0, 0, 5, 5, 5, 5, 0, -5, -10, 5, 5, 5, 5, 5, 0, -10, -10, 0, 5, 0, 0, 0, 0, -10, -20, -10, -10, -5, -5, -10, -10, -20]
+];
+const KING_MG = [-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 20, 30, 10, 0, 0, 10, 30, 20];
+const KING_EG = [-50, -40, -30, -20, -20, -30, -40, -50, -30, -20, -10, 0, 0, -10, -20, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -30, 0, 0, 0, 0, -30, -30, -50, -30, -30, -30, -30, -30, -30, -50];
+const PASSED = [0, 5, 10, 20, 35, 60, 100, 0];
+const wpc = new Int8Array(8), bpc = new Int8Array(8), wLow = new Int8Array(8), bHigh = new Int8Array(8);
+const wpSq = new Int16Array(8), bpSq = new Int16Array(8), wrSq = new Int16Array(10), brSq = new Int16Array(10);
+
+// Оценка в сотых пешки с точки зрения белых.
+function evaluate(pos) {
+  const b = pos.board;
+  let s = 0, npm = 0, wB = 0, bB = 0, kmg = 0, keg = 0, nwp = 0, nbp = 0, nwr = 0, nbr = 0;
+  wpc.fill(0); bpc.fill(0); wLow.fill(8); bHigh.fill(-1);
+  for (let sq = 0; sq < 120; sq++) {
+    if (sq & 0x88) { sq += 7; continue; }
+    const p = b[sq];
+    if (!p) continue;
+    const t = p & 7, black = p & 8, r = sq >> 4, f = sq & 7;
+    const idx = black ? r * 8 + f : (7 - r) * 8 + f;
+    if (t === K) {
+      if (black) { kmg -= KING_MG[idx]; keg -= KING_EG[idx]; }
+      else { kmg += KING_MG[idx]; keg += KING_EG[idx]; }
+      continue;
+    }
+    const v = VAL[t] + PST[t][idx];
+    if (black) s -= v; else s += v;
+    if (t === P) {
+      if (black) { bpc[f]++; if (r > bHigh[f]) bHigh[f] = r; if (nbp < 8) bpSq[nbp++] = sq; }
+      else { wpc[f]++; if (r < wLow[f]) wLow[f] = r; if (nwp < 8) wpSq[nwp++] = sq; }
+    } else {
+      npm += VAL[t];
+      if (t === B) { if (black) bB++; else wB++; }
+      else if (t === R) { if (black) { if (nbr < 10) brSq[nbr++] = sq; } else if (nwr < 10) wrSq[nwr++] = sq; }
+    }
+  }
+  if (wB >= 2) s += 30;
+  if (bB >= 2) s -= 30;
+  const eg = npm < 2600;
+  const pm = eg ? 3 : 2; // множитель проходных (делится на 2)
+  for (let i = 0; i < nwp; i++) {
+    const sq = wpSq[i], r = sq >> 4, f = sq & 7;
+    if ((f === 0 || wpc[f - 1] === 0) && (f === 7 || wpc[f + 1] === 0)) s -= 10;
+    if (bHigh[f] <= r && (f === 0 || bHigh[f - 1] <= r) && (f === 7 || bHigh[f + 1] <= r)) s += (PASSED[r] * pm) >> 1;
+  }
+  for (let i = 0; i < nbp; i++) {
+    const sq = bpSq[i], r = sq >> 4, f = sq & 7;
+    if ((f === 0 || bpc[f - 1] === 0) && (f === 7 || bpc[f + 1] === 0)) s += 10;
+    if (wLow[f] >= r && (f === 0 || wLow[f - 1] >= r) && (f === 7 || wLow[f + 1] >= r)) s -= (PASSED[7 - r] * pm) >> 1;
+  }
+  for (let f = 0; f < 8; f++) {
+    if (wpc[f] > 1) s -= 12 * (wpc[f] - 1);
+    if (bpc[f] > 1) s += 12 * (bpc[f] - 1);
+  }
+  for (let i = 0; i < nwr; i++) { const f = wrSq[i] & 7; if (wpc[f] === 0) s += bpc[f] === 0 ? 15 : 8; }
+  for (let i = 0; i < nbr; i++) { const f = brSq[i] & 7; if (bpc[f] === 0) s -= wpc[f] === 0 ? 15 : 8; }
+  if (!eg) {
+    const wk = pos.ksq[0], bk = pos.ksq[1], wr = wk >> 4, wf = wk & 7, br = bk >> 4, bf = bk & 7;
+    if (wr <= 1) for (let df = -1; df <= 1; df++) {
+      const nf = wf + df; if (nf < 0 || nf > 7) continue;
+      if (b[(wr + 1) * 16 + nf] === P) s += 10; else if (b[(wr + 2) * 16 + nf] === P) s += 5;
+    }
+    if (br >= 6) for (let df = -1; df <= 1; df++) {
+      const nf = bf + df; if (nf < 0 || nf > 7) continue;
+      if (b[(br - 1) * 16 + nf] === (P | 8)) s -= 10; else if (b[(br - 2) * 16 + nf] === (P | 8)) s -= 5;
+    }
+  }
+  return s + (eg ? keg : kmg);
+}
+function evalStm(pos) { const e = evaluate(pos); return (pos.side === 0 ? e : -e) + 6; }
+
+/* ---------- Таблица транспозиций ---------- */
+const TT_BITS = 20, TT_SIZE = 1 << TT_BITS, TT_MASK = TT_SIZE - 1;
+let ttKey = null, ttMove, ttScore, ttDepth, ttFlag;
+const hist = new Int32Array(16 * 128);
+function ttInit() {
+  if (ttKey) return;
+  ttKey = new Int32Array(TT_SIZE); ttMove = new Int32Array(TT_SIZE); ttScore = new Int16Array(TT_SIZE);
+  ttDepth = new Int8Array(TT_SIZE); ttFlag = new Uint8Array(TT_SIZE);
+}
+function resetEngine() {
+  if (ttKey) { ttKey.fill(0); ttFlag.fill(0); ttMove.fill(0); }
+  hist.fill(0);
+}
+
+/* ---------- Поиск ---------- */
+const bufs = [], scs = [], killers = [];
+for (let i = 0; i < MAXPLY + 4; i++) { bufs.push(new Int32Array(256)); scs.push(new Int32Array(256)); killers.push([0, 0]); }
+let sNodes = 0, sDeadline = 0, sAborted = false, sCheck = false, sRootBest = 0, sExclude = [];
+
+function scoreMoves(pos, n, buf, sc, ply, ttm) {
+  const b = pos.board, k = killers[ply];
+  for (let i = 0; i < n; i++) {
+    const m = buf[i], from = m & 127, to = (m >> 7) & 127;
+    let s;
+    if (m === ttm) s = 1000000;
+    else if (m & F_CAP) { const victim = (m & F_EP) ? P : (b[to] & 7); s = 100000 + victim * 16 - (b[from] & 7); }
+    else if (m === k[0]) s = 90000;
+    else if (m === k[1]) s = 80000;
+    else s = hist[b[from] * 128 + to];
+    if ((m >> 14) & 7) s += 70000;
+    sc[i] = s;
+  }
+}
+
+function qsearch(pos, alpha, beta, ply) {
+  if (((++sNodes) & 1023) === 0 && sCheck && Date.now() > sDeadline) sAborted = true;
+  if (sAborted) return 0;
+  const stand = evalStm(pos);
+  if (ply >= MAXPLY || stand >= beta) return stand;
+  if (stand > alpha) alpha = stand;
+  const buf = bufs[ply], sc = scs[ply], b = pos.board;
+  const n = pos.gen(true, buf);
+  for (let i = 0; i < n; i++) {
+    const m = buf[i];
+    const victim = (m & F_EP) ? P : (b[(m >> 7) & 127] & 7);
+    sc[i] = 10000 + victim * 16 - (b[m & 127] & 7) + (((m >> 14) & 7) ? 9000 : 0);
+  }
+  for (let i = 0; i < n; i++) {
+    let bi = i;
+    for (let j = i + 1; j < n; j++) if (sc[j] > sc[bi]) bi = j;
+    if (bi !== i) { const tm = buf[i]; buf[i] = buf[bi]; buf[bi] = tm; const ts = sc[i]; sc[i] = sc[bi]; sc[bi] = ts; }
+    const m = buf[i];
+    if (!((m >> 14) & 7)) {
+      const victim = (m & F_EP) ? P : (b[(m >> 7) & 127] & 7);
+      if (stand + VAL[victim] + 200 < alpha) continue;
+    }
+    const mover = pos.side;
+    pos.make(m);
+    if (pos.attacked(pos.ksq[mover >> 3], pos.side)) { pos.unmake(); continue; }
+    const s = -qsearch(pos, -beta, -alpha, ply + 1);
+    pos.unmake();
+    if (sAborted) return 0;
+    if (s >= beta) return s;
+    if (s > alpha) alpha = s;
+  }
+  return alpha;
+}
+
+function hasPieces(pos) {
+  const b = pos.board, side = pos.side;
+  for (let sq = 0; sq < 120; sq++) {
+    if (sq & 0x88) { sq += 7; continue; }
+    const p = b[sq];
+    if (p && (p & 8) === side) { const t = p & 7; if (t !== P && t !== K) return true; }
+  }
+  return false;
+}
+
+function negamax(pos, depth, alpha, beta, ply, allowNull) {
+  if (((++sNodes) & 1023) === 0 && sCheck && Date.now() > sDeadline) sAborted = true;
+  if (sAborted) return 0;
+  if (ply > 0 && (pos.half >= 100 || pos.isRepetition())) return 0;
+  if (ply >= MAXPLY - 1) return evalStm(pos);
+  const inChk = pos.inCheck();
+  if (inChk) depth++;
+  if (depth <= 0) return qsearch(pos, alpha, beta, ply);
+  const pvNode = beta - alpha > 1;
+  let ttm = 0;
+  const ti = pos.hlo & TT_MASK;
+  if (ttFlag[ti] && ttKey[ti] === pos.hhi) {
+    ttm = ttMove[ti];
+    if (ply > 0 && !pvNode && ttDepth[ti] >= depth) {
+      let sc = ttScore[ti];
+      if (sc > MATE - 100) sc -= ply; else if (sc < -MATE + 100) sc += ply;
+      const fl = ttFlag[ti];
+      if (fl === 1) return sc;
+      if (fl === 2 && sc >= beta) return sc;
+      if (fl === 3 && sc <= alpha) return sc;
+    }
+  }
+  if (!pvNode && allowNull && !inChk && depth >= 3 && ply > 0 && hasPieces(pos)) {
+    const rr = depth > 6 ? 3 : 2;
+    pos.makeNull();
+    const s = -negamax(pos, depth - 1 - rr, -beta, -beta + 1, ply + 1, false);
+    pos.unmake();
+    if (sAborted) return 0;
+    if (s >= beta) return s > MATE - 100 ? beta : s;
+  }
+  const buf = bufs[ply], sc = scs[ply];
+  const n = pos.gen(false, buf);
+  scoreMoves(pos, n, buf, sc, ply, ttm);
+  const origAlpha = alpha;
+  let legal = 0, best = -INF, bestMove = 0;
+  for (let i = 0; i < n; i++) {
+    let bi = i;
+    for (let j = i + 1; j < n; j++) if (sc[j] > sc[bi]) bi = j;
+    if (bi !== i) { const tm = buf[i]; buf[i] = buf[bi]; buf[bi] = tm; const ts = sc[i]; sc[i] = sc[bi]; sc[bi] = ts; }
+    const m = buf[i];
+    if (ply === 0 && sExclude.length && sExclude.includes(m)) continue;
+    const mover = pos.side, pieceMoved = pos.board[m & 127];
+    pos.make(m);
+    if (pos.attacked(pos.ksq[mover >> 3], pos.side)) { pos.unmake(); continue; }
+    legal++;
+    const quiet = !(m & F_CAP) && !((m >> 14) & 7);
+    const nd = depth - 1;
+    let s;
+    if (legal === 1) s = -negamax(pos, nd, -beta, -alpha, ply + 1, true);
+    else {
+      if (depth >= 3 && quiet && !inChk && legal > 3) {
+        s = -negamax(pos, nd - (legal > 8 ? 2 : 1), -alpha - 1, -alpha, ply + 1, true);
+        if (s > alpha) s = -negamax(pos, nd, -alpha - 1, -alpha, ply + 1, true);
+      } else s = -negamax(pos, nd, -alpha - 1, -alpha, ply + 1, true);
+      if (s > alpha && s < beta) s = -negamax(pos, nd, -beta, -alpha, ply + 1, true);
+    }
+    pos.unmake();
+    if (sAborted) return 0;
+    if (s > best) { best = s; bestMove = m; if (ply === 0) sRootBest = m; }
+    if (s > alpha) alpha = s;
+    if (alpha >= beta) {
+      if (quiet) {
+        const k = killers[ply];
+        if (k[0] !== m) { k[1] = k[0]; k[0] = m; }
+        const hi = pieceMoved * 128 + ((m >> 7) & 127);
+        hist[hi] = Math.min(60000, hist[hi] + depth * depth);
+      }
+      break;
+    }
+  }
+  if (legal === 0) return inChk ? -(MATE - ply) : 0;
+  let flag = best >= beta ? 2 : (best > origAlpha ? 1 : 3);
+  if (!(ply === 0 && sExclude.length) && (ttFlag[ti] === 0 || ttKey[ti] !== pos.hhi || depth >= ttDepth[ti])) {
+    let st = best;
+    if (st > MATE - 100) st += ply; else if (st < -MATE + 100) st -= ply;
+    ttKey[ti] = pos.hhi; ttMove[ti] = bestMove; ttScore[ti] = st; ttDepth[ti] = depth > 120 ? 120 : depth; ttFlag[ti] = flag;
+  }
+  return best;
+}
+
+function extractPv(pos, first, maxLen) {
+  const pv = [];
+  if (!first) return pv;
+  pos.make(first); pv.push(first);
+  while (pv.length < maxLen) {
+    const ti = pos.hlo & TT_MASK;
+    if (!(ttFlag[ti] && ttKey[ti] === pos.hhi)) break;
+    const m = ttMove[ti];
+    if (!m || !pos.legalMoves().includes(m)) break;
+    pos.make(m); pv.push(m);
+    if (pos.isRepetition()) break;
+  }
+  for (let i = 0; i < pv.length; i++) pos.unmake();
+  return pv;
+}
+
+function searchRoot(pos, maxDepth, timeMs, exclude, onInfo) {
+  ttInit();
+  sNodes = 0; sAborted = false; sCheck = false; sExclude = exclude || [];
+  sDeadline = Date.now() + timeMs;
+  for (let i = 0; i < killers.length; i++) { killers[i][0] = 0; killers[i][1] = 0; }
+  for (let i = 0; i < hist.length; i++) hist[i] >>= 1;
+  let result = null;
+  for (let d = 1; d <= maxDepth; d++) {
+    sRootBest = 0;
+    sCheck = d > 1;
+    const s = negamax(pos, d, -INF, INF, 0, false);
+    if (sAborted) break;
+    if (!sRootBest) break;
+    result = { score: s, move: sRootBest, depth: d, nodes: sNodes };
+    result.pv = extractPv(pos, sRootBest, Math.min(14, d + 3));
+    if (onInfo) onInfo(result);
+    if (Math.abs(s) > MATE - 100 && d >= 4) break;
+    if (Date.now() > sDeadline) break;
+  }
+  if (result) result.nodes = sNodes;
+  return result;
+}
+
+// Задание для движка: несколько лучших вариантов на каждой глубине.
+function runGo(d, post) {
+  ttInit();
+  const pos = new Position(d.startFen);
+  for (const m of d.moves) pos.make(m);
+  const legal = pos.legalMoves();
+  if (!legal.length) { post({ type: 'done', id: d.id, lines: [] }); return; }
+  const nLines = Math.min(d.lines || 1, legal.length);
+  sNodes = 0; sAborted = false; sCheck = false; sExclude = [];
+  sDeadline = Date.now() + d.timeMs;
+  for (let i = 0; i < killers.length; i++) { killers[i][0] = 0; killers[i][1] = 0; }
+  for (let i = 0; i < hist.length; i++) hist[i] >>= 1;
+  let lines = [];
+  const maxD = d.maxDepth || 64;
+  for (let depth = 1; depth <= maxD; depth++) {
+    const cur = [], excl = [];
+    sCheck = depth > 1;
+    for (let li = 0; li < nLines; li++) {
+      sExclude = excl; sRootBest = 0;
+      const s = negamax(pos, depth, -INF, INF, 0, false);
+      if (sAborted || !sRootBest) break;
+      cur.push({ move: sRootBest, score: s, depth: depth, pv: extractPv(pos, sRootBest, Math.min(12, depth + 3)), nodes: sNodes });
+      excl.push(sRootBest);
+    }
+    sExclude = [];
+    if (sAborted || cur.length < nLines) break;
+    lines = cur;
+    for (let li = 0; li < cur.length; li++) {
+      post({ type: 'info', id: d.id, line: li, depth: depth, score: cur[li].score, move: cur[li].move, pv: cur[li].pv, nodes: sNodes });
+    }
+    if (nLines === 1 && Math.abs(cur[0].score) > MATE - 100 && depth >= 4) break;
+    if (Date.now() > sDeadline) break;
+  }
+  sExclude = [];
+  if (!lines.length) lines = [{ move: legal[0], score: 0, depth: 0, pv: [legal[0]], nodes: 0 }];
+  post({ type: 'done', id: d.id, lines: lines });
+}
+</script>
+<script>
+'use strict';
+/* ---------- Шахматное ядро (доска 0x88), хеширование и поиск ---------- */
+const P = 1, N = 2, B = 3, R = 4, Q = 5, K = 6;
+const FILES = 'abcdefgh', PIECE_LETTERS = 'PNBRQK';
+const D_KNIGHT = [33, 31, 18, 14, -14, -18, -31, -33];
+const D_BISHOP = [17, 15, -15, -17];
+const D_ROOK = [16, -16, 1, -1];
+const D_KING = [17, 16, 15, 1, -1, -15, -16, -17];
+const CAST_MASK = new Uint8Array(128).fill(15);
+CAST_MASK[0] = 13; CAST_MASK[7] = 14; CAST_MASK[4] = 12;
+CAST_MASK[112] = 7; CAST_MASK[119] = 11; CAST_MASK[116] = 3;
+const F_CAP = 1 << 17, F_EP = 1 << 18, F_CASTLE = 1 << 19, F_DBL = 1 << 20;
+const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const MATE = 30000, INF = 32000, MAXPLY = 100;
+
+function mk(from, to, promo, flags) { return from | (to << 7) | (promo << 14) | flags; }
+function sqName(sq) { return FILES[sq & 7] + ((sq >> 4) + 1); }
+function sqFromName(s) { return (s.charCodeAt(1) - 49) * 16 + (s.charCodeAt(0) - 97); }
+
+/* Zobrist */
+let zs = 0x2545F491 | 0;
+function rnd32() { zs ^= zs << 13; zs ^= zs >>> 17; zs ^= zs << 5; return zs | 0; }
+const ZP_LO = new Int32Array(2048), ZP_HI = new Int32Array(2048);
+const ZC_LO = new Int32Array(16), ZC_HI = new Int32Array(16);
+const ZE_LO = new Int32Array(8), ZE_HI = new Int32Array(8);
+for (let i = 0; i < 2048; i++) { ZP_LO[i] = rnd32(); ZP_HI[i] = rnd32(); }
+for (let i = 0; i < 16; i++) { ZC_LO[i] = rnd32(); ZC_HI[i] = rnd32(); }
+for (let i = 0; i < 8; i++) { ZE_LO[i] = rnd32(); ZE_HI[i] = rnd32(); }
+const ZS_LO = rnd32(), ZS_HI = rnd32();
+
+class Position {
+  constructor(fen) {
+    this.board = new Int8Array(128);
+    this.ksq = [4, 116];
+    this.side = 0; this.castling = 0; this.ep = -1; this.half = 0; this.full = 1;
+    this.hlo = 0; this.hhi = 0;
+    this.sp = 0;
+    this.uMove = new Int32Array(2048);
+    this.uCap = new Int8Array(2048);
+    this.uCast = new Uint8Array(2048);
+    this.uEp = new Int16Array(2048);
+    this.uHalf = new Int16Array(2048);
+    this.uHlo = new Int32Array(2048);
+    this.uHhi = new Int32Array(2048);
+    this.setFen(fen || START_FEN);
+  }
+
+  setFen(fen) {
+    const parts = fen.trim().split(/\s+/);
+    if (parts.length < 2) throw new Error('Некорректный FEN');
+    this.board.fill(0);
+    this.sp = 0;
+    let r = 7, f = 0, kings = 0;
+    for (const ch of parts[0]) {
+      if (ch === '/') { r--; f = 0; }
+      else if (ch >= '1' && ch <= '8') f += +ch;
+      else {
+        const lower = ch.toLowerCase();
+        const t = 'pnbrqk'.indexOf(lower) + 1;
+        if (!t || r < 0 || f > 7) throw new Error('Некорректный FEN');
+        const color = ch === lower ? 8 : 0;
+        const sq = r * 16 + f;
+        this.board[sq] = t | color;
+        if (t === K) {
+          this.ksq[color >> 3] = sq;
+          kings += (color ? 20 : 1);
+        }
+        f++;
+      }
+    }
+    if (kings !== 21) throw new Error('В позиции должно быть по одному королю каждого цвета');
+    this.side = parts[1] === 'b' ? 8 : 0;
+    const c = parts[2] || '-';
+    this.castling = (c.includes('K') ? 1 : 0) | (c.includes('Q') ? 2 : 0) | (c.includes('k') ? 4 : 0) | (c.includes('q') ? 8 : 0);
+    this.ep = (parts[3] && parts[3] !== '-' && /^[a-h][36]$/.test(parts[3])) ? sqFromName(parts[3]) : -1;
+    this.half = parseInt(parts[4] || '0', 10) || 0;
+    this.full = parseInt(parts[5] || '1', 10) || 1;
+    this.computeHash();
+  }
+
+  computeHash() {
+    let lo = 0, hi = 0;
+    const b = this.board;
+    for (let sq = 0; sq < 120; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      const p = b[sq];
+      if (p) { const k = p * 128 + sq; lo ^= ZP_LO[k]; hi ^= ZP_HI[k]; }
+    }
+    lo ^= ZC_LO[this.castling]; hi ^= ZC_HI[this.castling];
+    if (this.ep >= 0) { lo ^= ZE_LO[this.ep & 7]; hi ^= ZE_HI[this.ep & 7]; }
+    if (this.side) { lo ^= ZS_LO; hi ^= ZS_HI; }
+    this.hlo = lo | 0; this.hhi = hi | 0;
+  }
+
+  fen() {
+    let s = '';
+    for (let r = 7; r >= 0; r--) {
+      let e = 0;
+      for (let f = 0; f < 8; f++) {
+        const p = this.board[r * 16 + f];
+        if (!p) { e++; continue; }
+        if (e) { s += e; e = 0; }
+        const ch = 'pnbrqk'[(p & 7) - 1];
+        s += (p & 8) ? ch : ch.toUpperCase();
+      }
+      if (e) s += e;
+      if (r) s += '/';
+    }
+    let c = '';
+    if (this.castling & 1) c += 'K';
+    if (this.castling & 2) c += 'Q';
+    if (this.castling & 4) c += 'k';
+    if (this.castling & 8) c += 'q';
+    return s + ' ' + (this.side ? 'b' : 'w') + ' ' + (c || '-') + ' ' + (this.ep >= 0 ? sqName(this.ep) : '-') + ' ' + this.half + ' ' + this.full;
+  }
+
+  attacked(sq, by) {
+    const b = this.board;
+    let s;
+    if (by === 0) {
+      s = sq - 15; if (!(s & 0x88) && b[s] === P) return true;
+      s = sq - 17; if (!(s & 0x88) && b[s] === P) return true;
+    } else {
+      s = sq + 15; if (!(s & 0x88) && b[s] === (P | 8)) return true;
+      s = sq + 17; if (!(s & 0x88) && b[s] === (P | 8)) return true;
+    }
+    for (let i = 0; i < 8; i++) {
+      s = sq + D_KNIGHT[i]; if (!(s & 0x88) && b[s] === (N | by)) return true;
+      s = sq + D_KING[i]; if (!(s & 0x88) && b[s] === (K | by)) return true;
+    }
+    for (let i = 0; i < 4; i++) {
+      let d = D_BISHOP[i];
+      s = sq + d;
+      while (!(s & 0x88)) {
+        const p = b[s];
+        if (p) { if (p === (B | by) || p === (Q | by)) return true; break; }
+        s += d;
+      }
+      d = D_ROOK[i];
+      s = sq + d;
+      while (!(s & 0x88)) {
+        const p = b[s];
+        if (p) { if (p === (R | by) || p === (Q | by)) return true; break; }
+        s += d;
+      }
+    }
+    return false;
+  }
+
+  inCheck() { return this.attacked(this.ksq[this.side >> 3], this.side ^ 8); }
+
+  gen(caps, out) {
+    const b = this.board, side = this.side, opp = side ^ 8;
+    let n = 0;
+    for (let sq = 0; sq < 120; sq++) {
+      if (sq & 0x88) { sq += 7; continue; }
+      const p = b[sq];
+      if (!p || (p & 8) !== side) continue;
+      const t = p & 7;
+      if (t === P) {
+        const dir = side === 0 ? 16 : -16;
+        const startRank = side === 0 ? 1 : 6;
+        const promoRank = side === 0 ? 7 : 0;
+        const to1 = sq + dir;
+        if (!(to1 & 0x88) && b[to1] === 0) {
+          if ((to1 >> 4) === promoRank) {
+            out[n++] = mk(sq, to1, Q, 0);
+            if (!caps) { out[n++] = mk(sq, to1, R, 0); out[n++] = mk(sq, to1, B, 0); out[n++] = mk(sq, to1, N, 0); }
+          } else if (!caps) {
+            out[n++] = mk(sq, to1, 0, 0);
+            if ((sq >> 4) === startRank) {
+              const to2 = to1 + dir;
+              if (b[to2] === 0) out[n++] = mk(sq, to2, 0, F_DBL);
+            }
+          }
+        }
+        for (let k = -1; k <= 1; k += 2) {
+          const to = sq + dir + k;
+          if (to & 0x88) continue;
+          const c = b[to];
+          if (c && (c & 8) === opp) {
+            if ((to >> 4) === promoRank) {
+              out[n++] = mk(sq, to, Q, F_CAP);
+              if (!caps) { out[n++] = mk(sq, to, R, F_CAP); out[n++] = mk(sq, to, B, F_CAP); out[n++] = mk(sq, to, N, F_CAP); }
+            } else out[n++] = mk(sq, to, 0, F_CAP);
+          } else if (!c && to === this.ep) {
+            out[n++] = mk(sq, to, 0, F_CAP | F_EP);
+          }
+        }
+      } else if (t === N || t === K) {
+        const offs = t === N ? D_KNIGHT : D_KING;
+        for (let i = 0; i < 8; i++) {
+          const to = sq + offs[i];
+          if (to & 0x88) continue;
+          const c = b[to];
+          if (c === 0) { if (!caps) out[n++] = mk(sq, to, 0, 0); }
+          else if ((c & 8) === opp) out[n++] = mk(sq, to, 0, F_CAP);
+        }
+      } else {
+        const dirs = t === B ? D_BISHOP : t === R ? D_ROOK : D_KING;
+        const cnt = dirs.length;
+        for (let i = 0; i < cnt; i++) {
+          const d = dirs[i];
+          let to = sq + d;
+          while (!(to & 0x88)) {
+            const c = b[to];
+            if (c === 0) { if (!caps) out[n++] = mk(sq, to, 0, 0); }
+            else { if ((c & 8) === opp) out[n++] = mk(sq, to, 0, F_CAP); break; }
+            to += d;
+          }
+        }
+      }
+    }
+    if (!caps) {
+      if (side === 0 && b[4] === K) {
+        if ((this.castling & 1) && b[5] === 0 && b[6] === 0 && b[7] === R &&
+          !this.attacked(4, 8) && !this.attacked(5, 8) && !this.attacked(6, 8)) out[n++] = mk(4, 6, 0, F_CASTLE);
+        if ((this.castling & 2) && b[1] === 0 && b[2] === 0 && b[3] === 0 && b[0] === R &&
+          !this.attacked(4, 8) && !this.attacked(3, 8) && !this.attacked(2, 8)) out[n++] = mk(4, 2, 0, F_CASTLE);
+      } else if (side === 8 && b[116] === (K | 8)) {
+        if ((this.castling & 4) && b[117] === 0 && b[118] === 0 && b[119] === (R | 8) &&
+          !this.attacked(116, 0) && !this.attacked(117, 0) && !this.attacked(118, 0)) out[n++] = mk(116, 118, 0, F_CASTLE);
+        if ((this.castling & 8) && b[113] === 0 && b[114] === 0 && b[115] === 0 && b[112] === (R | 8) &&
+          !this.attacked(116, 0) && !this.attacked(115, 0) && !this.attacked(114, 0)) out[n++] = mk(116, 114, 0, F_CASTLE);
+      }
+    }
+    return n;
+  }
+
+  make(m) {
+    const b = this.board, from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7, side = this.side;
+    const piece = b[from];
+    let cap = b[to];
+    const sp = this.sp++;
+    this.uMove[sp] = m; this.uCast[sp] = this.castling; this.uEp[sp] = this.ep; this.uHalf[sp] = this.half;
+    this.uHlo[sp] = this.hlo; this.uHhi[sp] = this.hhi;
+    let lo = this.hlo, hi = this.hhi, k = piece * 128 + from;
+    lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+    b[from] = 0;
+    if (m & F_EP) {
+      const cs = to + (side === 0 ? -16 : 16);
+      cap = b[cs]; b[cs] = 0;
+      k = cap * 128 + cs; lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+    } else if (cap) {
+      k = cap * 128 + to; lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+    }
+    this.uCap[sp] = cap;
+    const placed = promo ? (promo | side) : piece;
+    b[to] = placed;
+    k = placed * 128 + to; lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+    if (m & F_CASTLE) {
+      const rook = R | side;
+      let rf, rt;
+      if (to > from) { rf = to + 1; rt = to - 1; } else { rf = to - 2; rt = to + 1; }
+      b[rt] = b[rf]; b[rf] = 0;
+      k = rook * 128 + rf; lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+      k = rook * 128 + rt; lo ^= ZP_LO[k]; hi ^= ZP_HI[k];
+    }
+    if ((piece & 7) === K) this.ksq[side >> 3] = to;
+    const oc = this.castling, nc = oc & CAST_MASK[from] & CAST_MASK[to];
+    if (nc !== oc) { lo ^= ZC_LO[oc] ^ ZC_LO[nc]; hi ^= ZC_HI[oc] ^ ZC_HI[nc]; this.castling = nc; }
+    if (this.ep >= 0) { lo ^= ZE_LO[this.ep & 7]; hi ^= ZE_HI[this.ep & 7]; }
+    this.ep = (m & F_DBL) ? (from + to) >> 1 : -1;
+    if (this.ep >= 0) { lo ^= ZE_LO[this.ep & 7]; hi ^= ZE_HI[this.ep & 7]; }
+    lo ^= ZS_LO; hi ^= ZS_HI;
+    this.hlo = lo; this.hhi = hi;
+    this.half = ((piece & 7) === P || cap) ? 0 : this.half + 1;
+    if (side === 8) this.full++;
+    this.side = side ^ 8;
+  }
+
+  unmake() {
+    const sp = --this.sp, m = this.uMove[sp], b = this.board;
+    this.hlo = this.uHlo[sp]; this.hhi = this.uHhi[sp];
+    if (m === 0) {
+      this.side ^= 8; this.ep = this.uEp[sp]; this.half = this.uHalf[sp];
+      return;
+    }
+    const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7;
+    this.side ^= 8;
+    const side = this.side;
+    let piece = b[to];
+    if (promo) piece = P | side;
+    b[from] = piece;
+    if (m & F_EP) { b[to] = 0; b[to + (side === 0 ? -16 : 16)] = this.uCap[sp]; }
+    else b[to] = this.uCap[sp];
+    if (m & F_CASTLE) {
+      if (to > from) { b[to + 1] = b[to - 1]; b[to - 1] = 0; }
+      else { b[to - 2] = b[to + 1]; b[to + 1] = 0; }
+    }
+    if ((piece & 7) === K) this.ksq[side >> 3] = from;
+    this.castling = this.uCast[sp]; this.ep = this.uEp[sp]; this.half = this.uHalf[sp];
+    if (side === 8) this.full--;
+  }
+
+  makeNull() {
+    const sp = this.sp++;
+    this.uMove[sp] = 0; this.uEp[sp] = this.ep; this.uHalf[sp] = this.half;
+    this.uHlo[sp] = this.hlo; this.uHhi[sp] = this.hhi;
+    if (this.ep >= 0) { this.hlo ^= ZE_LO[this.ep & 7]; this.hhi ^= ZE_HI[this.ep & 7]; }
+    this.hlo ^= ZS_LO; this.hhi ^= ZS_HI;
+    this.ep = -1; this.half++; this.side ^= 8;
+  }
+
+  // Повторение позиции (учитывает историю, переданную через make)
+  isRepetition() {
+    const lim = Math.max(0, this.sp - this.half);
+    for (let i = this.sp - 2; i >= lim; i -= 2) {
+      if (this.uHlo[i] === this.hlo && this.uHhi[i] === this.hhi) return true;
+    }
+    return false;
+  }
+
+  repetitionCount() {
+    let c = 1;
+    for (let i = this.sp - 2; i >= 0; i -= 2) {
+      if (this.uHlo[i] === this.hlo && this.uHhi[i] === this.hhi) c++;
+    }
+    return c;
+  }
+
+  legalMoves() {
+    const buf = new Int32Array(256);
+    const n = this.gen(false, buf);
+    const mover = this.side, res = [];
+    for (let i = 0; i < n; i++) {
+      this.make(buf[i]);
+      const ok = !this.attacked(this.ksq[mover >> 3], this.side);
+      this.unmake();
+      if (ok) res.push(buf[i]);
+    }
+    return res;
+  }
+
+  san(m, legal) {
+    const from = m & 127, to = (m >> 7) & 127, promo = (m >> 14) & 7;
+    const piece = this.board[from] & 7;
+    let s = '';
+    if (m & F_CASTLE) s = to > from ? 'O-O' : 'O-O-O';
+    else {
+      if (piece !== P) {
+        s += PIECE_LETTERS[piece - 1];
+        let amb = false, sameFile = false, sameRank = false;
+        for (const o of legal) {
+          if (o === m) continue;
+          if (((o >> 7) & 127) === to && (this.board[o & 127] & 7) === piece) {
+            amb = true;
+            if ((o & 7) === (from & 7)) sameFile = true;
+            if (((o & 127) >> 4) === (from >> 4)) sameRank = true;
+          }
+        }
+        if (amb) {
+          if (!sameFile) s += FILES[from & 7];
+          else if (!sameRank) s += String((from >> 4) + 1);
+          else s += sqName(from);
+        }
+      } else if (m & F_CAP) s += FILES[from & 7];
+      if (m & F_CAP) s += 'x';
+      s += sqName(to);
+      if (promo) s += '=' + PIECE_LETTERS[promo - 1];
+    }
+    this.make(m);
+    if (this.inCheck()) s += this.legalMoves().length ? '+' : '#';
+    this.unmake();
+    return s;
+  }
+}
+
+/* ---------- Оценка ---------- */
+const VAL = [0, 100, 320, 330, 500, 900, 0];
+const PST = [null,
+  [0, 0, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 50, 50, 50, 10, 10, 20, 30, 30, 20, 10, 10, 5, 5, 10, 25, 25, 10, 5, 5, 0, 0, 0, 20, 20, 0, 0, 0, 5, -5, -10, 0, 0, -10, -5, 5, 5, 10, 10, -20, -20, 10, 10, 5, 0, 0, 0, 0, 0, 0, 0, 0],
+  [-50, -40, -30, -30, -30, -30, -40, -50, -40, -20, 0, 0, 0, 0, -20, -40, -30, 0, 10, 15, 15, 10, 0, -30, -30, 5, 15, 20, 20, 15, 5, -30, -30, 0, 15, 20, 20, 15, 0, -30, -30, 5, 10, 15, 15, 10, 5, -30, -40, -20, 0, 5, 5, 0, -20, -40, -50, -40, -30, -30, -30, -30, -40, -50],
+  [-20, -10, -10, -10, -10, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 10, 10, 5, 0, -10, -10, 5, 5, 10, 10, 5, 5, -10, -10, 0, 10, 10, 10, 10, 0, -10, -10, 10, 10, 10, 10, 10, 10, -10, -10, 5, 0, 0, 0, 0, 5, -10, -20, -10, -10, -10, -10, -10, -10, -20],
+  [0, 0, 0, 0, 0, 0, 0, 0, 5, 10, 10, 10, 10, 10, 10, 5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, -5, 0, 0, 0, 0, 0, 0, -5, 0, 0, 0, 5, 5, 0, 0, 0],
+  [-20, -10, -10, -5, -5, -10, -10, -20, -10, 0, 0, 0, 0, 0, 0, -10, -10, 0, 5, 5, 5, 5, 0, -10, -5, 0, 5, 5, 5, 5, 0, -5, 0, 0, 5, 5, 5, 5, 0, -5, -10, 5, 5, 5, 5, 5, 0, -10, -10, 0, 5, 0, 0, 0, 0, -10, -20, -10, -10, -5, -5, -10, -10, -20]
+];
+const KING_MG = [-30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -30, -40, -40, -50, -50, -40, -40, -30, -20, -30, -30, -40, -40, -30, -30, -20, -10, -20, -20, -20, -20, -20, -20, -10, 20, 20, 0, 0, 0, 0, 20, 20, 20, 30, 10, 0, 0, 10, 30, 20];
+const KING_EG = [-50, -40, -30, -20, -20, -30, -40, -50, -30, -20, -10, 0, 0, -10, -20, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 30, 40, 40, 30, -10, -30, -30, -10, 20, 30, 30, 20, -10, -30, -30, -30, 0, 0, 0, 0, -30, -30, -50, -30, -30, -30, -30, -30, -30, -50];
+const PASSED = [0, 5, 10, 20, 35, 60, 100, 0];
+const wpc = new Int8Array(8), bpc = new Int8Array(8), wLow = new Int8Array(8), bHigh = new Int8Array(8);
+const wpSq = new Int16Array(8), bpSq = new Int16Array(8), wrSq = new Int16Array(10), brSq = new Int16Array(10);
+
+// Оценка в сотых пешки с точки зрения белых.
+function evaluate(pos) {
+  const b = pos.board;
+  let s = 0, npm = 0, wB = 0, bB = 0, kmg = 0, keg = 0, nwp = 0, nbp = 0, nwr = 0, nbr = 0;
+  wpc.fill(0); bpc.fill(0); wLow.fill(8); bHigh.fill(-1);
+  for (let sq = 0; sq < 120; sq++) {
+    if (sq & 0x88) { sq += 7; continue; }
+    const p = b[sq];
+    if (!p) continue;
+    const t = p & 7, black = p & 8, r = sq >> 4, f = sq & 7;
+    const idx = black ? r * 8 + f : (7 - r) * 8 + f;
+    if (t === K) {
+      if (black) { kmg -= KING_MG[idx]; keg -= KING_EG[idx]; }
+      else { kmg += KING_MG[idx]; keg += KING_EG[idx]; }
+      continue;
+    }
+    const v = VAL[t] + PST[t][idx];
+    if (black) s -= v; else s += v;
+    if (t === P) {
+      if (black) { bpc[f]++; if (r > bHigh[f]) bHigh[f] = r; if (nbp < 8) bpSq[nbp++] = sq; }
+      else { wpc[f]++; if (r < wLow[f]) wLow[f] = r; if (nwp < 8) wpSq[nwp++] = sq; }
+    } else {
+      npm += VAL[t];
+      if (t === B) { if (black) bB++; else wB++; }
+      else if (t === R) { if (black) { if (nbr < 10) brSq[nbr++] = sq; } else if (nwr < 10) wrSq[nwr++] = sq; }
+    }
+  }
+  if (wB >= 2) s += 30;
+  if (bB >= 2) s -= 30;
+  const eg = npm < 2600;
+  const pm = eg ? 3 : 2; // множитель проходных (делится на 2)
+  for (let i = 0; i < nwp; i++) {
+    const sq = wpSq[i], r = sq >> 4, f = sq & 7;
+    if ((f === 0 || wpc[f - 1] === 0) && (f === 7 || wpc[f + 1] === 0)) s -= 10;
+    if (bHigh[f] <= r && (f === 0 || bHigh[f - 1] <= r) && (f === 7 || bHigh[f + 1] <= r)) s += (PASSED[r] * pm) >> 1;
+  }
+  for (let i = 0; i < nbp; i++) {
+    const sq = bpSq[i], r = sq >> 4, f = sq & 7;
+    if ((f === 0 || bpc[f - 1] === 0) && (f === 7 || bpc[f + 1] === 0)) s += 10;
+    if (wLow[f] >= r && (f === 0 || wLow[f - 1] >= r) && (f === 7 || wLow[f + 1] >= r)) s -= (PASSED[7 - r] * pm) >> 1;
+  }
+  for (let f = 0; f < 8; f++) {
+    if (wpc[f] > 1) s -= 12 * (wpc[f] - 1);
+    if (bpc[f] > 1) s += 12 * (bpc[f] - 1);
+  }
+  for (let i = 0; i < nwr; i++) { const f = wrSq[i] & 7; if (wpc[f] === 0) s += bpc[f] === 0 ? 15 : 8; }
+  for (let i = 0; i < nbr; i++) { const f = brSq[i] & 7; if (bpc[f] === 0) s -= wpc[f] === 0 ? 15 : 8; }
+  if (!eg) {
+    const wk = pos.ksq[0], bk = pos.ksq[1], wr = wk >> 4, wf = wk & 7, br = bk >> 4, bf = bk & 7;
+    if (wr <= 1) for (let df = -1; df <= 1; df++) {
+      const nf = wf + df; if (nf < 0 || nf > 7) continue;
+      if (b[(wr + 1) * 16 + nf] === P) s += 10; else if (b[(wr + 2) * 16 + nf] === P) s += 5;
+    }
+    if (br >= 6) for (let df = -1; df <= 1; df++) {
+      const nf = bf + df; if (nf < 0 || nf > 7) continue;
+      if (b[(br - 1) * 16 + nf] === (P | 8)) s -= 10; else if (b[(br - 2) * 16 + nf] === (P | 8)) s -= 5;
+    }
+  }
+  return s + (eg ? keg : kmg);
+}
+function evalStm(pos) { const e = evaluate(pos); return (pos.side === 0 ? e : -e) + 6; }
+
+/* ---------- Таблица транспозиций ---------- */
+const TT_BITS = 20, TT_SIZE = 1 << TT_BITS, TT_MASK = TT_SIZE - 1;
+let ttKey = null, ttMove, ttScore, ttDepth, ttFlag;
+const hist = new Int32Array(16 * 128);
+function ttInit() {
+  if (ttKey) return;
+  ttKey = new Int32Array(TT_SIZE); ttMove = new Int32Array(TT_SIZE); ttScore = new Int16Array(TT_SIZE);
+  ttDepth = new Int8Array(TT_SIZE); ttFlag = new Uint8Array(TT_SIZE);
+}
+function resetEngine() {
+  if (ttKey) { ttKey.fill(0); ttFlag.fill(0); ttMove.fill(0); }
+  hist.fill(0);
+}
+
+/* ---------- Поиск ---------- */
+const bufs = [], scs = [], killers = [];
+for (let i = 0; i < MAXPLY + 4; i++) { bufs.push(new Int32Array(256)); scs.push(new Int32Array(256)); killers.push([0, 0]); }
+let sNodes = 0, sDeadline = 0, sAborted = false, sCheck = false, sRootBest = 0, sExclude = [];
+
+function scoreMoves(pos, n, buf, sc, ply, ttm) {
+  const b = pos.board, k = killers[ply];
+  for (let i = 0; i < n; i++) {
+    const m = buf[i], from = m & 127, to = (m >> 7) & 127;
+    let s;
+    if (m === ttm) s = 1000000;
+    else if (m & F_CAP) { const victim = (m & F_EP) ? P : (b[to] & 7); s = 100000 + victim * 16 - (b[from] & 7); }
+    else if (m === k[0]) s = 90000;
+    else if (m === k[1]) s = 80000;
+    else s = hist[b[from] * 128 + to];
+    if ((m >> 14) & 7) s += 70000;
+    sc[i] = s;
+  }
+}
+
+function qsearch(pos, alpha, beta, ply) {
+  if (((++sNodes) & 1023) === 0 && sCheck && Date.now() > sDeadline) sAborted = true;
+  if (sAborted) return 0;
+  const stand = evalStm(pos);
+  if (ply >= MAXPLY || stand >= beta) return stand;
+  if (stand > alpha) alpha = stand;
+  const buf = bufs[ply], sc = scs[ply], b = pos.board;
+  const n = pos.gen(true, buf);
+  for (let i = 0; i < n; i++) {
+    const m = buf[i];
+    const victim = (m & F_EP) ? P : (b[(m >> 7) & 127] & 7);
+    sc[i] = 10000 + victim * 16 - (b[m & 127] & 7) + (((m >> 14) & 7) ? 9000 : 0);
+  }
+  for (let i = 0; i < n; i++) {
+    let bi = i;
+    for (let j = i + 1; j < n; j++) if (sc[j] > sc[bi]) bi = j;
+    if (bi !== i) { const tm = buf[i]; buf[i] = buf[bi]; buf[bi] = tm; const ts = sc[i]; sc[i] = sc[bi]; sc[bi] = ts; }
+    const m = buf[i];
+    if (!((m >> 14) & 7)) {
+      const victim = (m & F_EP) ? P : (b[(m >> 7) & 127] & 7);
+      if (stand + VAL[victim] + 200 < alpha) continue;
+    }
+    const mover = pos.side;
+    pos.make(m);
+    if (pos.attacked(pos.ksq[mover >> 3], pos.side)) { pos.unmake(); continue; }
+    const s = -qsearch(pos, -beta, -alpha, ply + 1);
+    pos.unmake();
+    if (sAborted) return 0;
+    if (s >= beta) return s;
+    if (s > alpha) alpha = s;
+  }
+  return alpha;
+}
+
+function hasPieces(pos) {
+  const b = pos.board, side = pos.side;
+  for (let sq = 0; sq < 120; sq++) {
+    if (sq & 0x88) { sq += 7; continue; }
+    const p = b[sq];
+    if (p && (p & 8) === side) { const t = p & 7; if (t !== P && t !== K) return true; }
+  }
+  return false;
+}
+
+function negamax(pos, depth, alpha, beta, ply, allowNull) {
+  if (((++sNodes) & 1023) === 0 && sCheck && Date.now() > sDeadline) sAborted = true;
+  if (sAborted) return 0;
+  if (ply > 0 && (pos.half >= 100 || pos.isRepetition())) return 0;
+  if (ply >= MAXPLY - 1) return evalStm(pos);
+  const inChk = pos.inCheck();
+  if (inChk) depth++;
+  if (depth <= 0) return qsearch(pos, alpha, beta, ply);
+  const pvNode = beta - alpha > 1;
+  let ttm = 0;
+  const ti = pos.hlo & TT_MASK;
+  if (ttFlag[ti] && ttKey[ti] === pos.hhi) {
+    ttm = ttMove[ti];
+    if (ply > 0 && !pvNode && ttDepth[ti] >= depth) {
+      let sc = ttScore[ti];
+      if (sc > MATE - 100) sc -= ply; else if (sc < -MATE + 100) sc += ply;
+      const fl = ttFlag[ti];
+      if (fl === 1) return sc;
+      if (fl === 2 && sc >= beta) return sc;
+      if (fl === 3 && sc <= alpha) return sc;
+    }
+  }
+  if (!pvNode && allowNull && !inChk && depth >= 3 && ply > 0 && hasPieces(pos)) {
+    const rr = depth > 6 ? 3 : 2;
+    pos.makeNull();
+    const s = -negamax(pos, depth - 1 - rr, -beta, -beta + 1, ply + 1, false);
+    pos.unmake();
+    if (sAborted) return 0;
+    if (s >= beta) return s > MATE - 100 ? beta : s;
+  }
+  const buf = bufs[ply], sc = scs[ply];
+  const n = pos.gen(false, buf);
+  scoreMoves(pos, n, buf, sc, ply, ttm);
+  const origAlpha = alpha;
+  let legal = 0, best = -INF, bestMove = 0;
+  for (let i = 0; i < n; i++) {
+    let bi = i;
+    for (let j = i + 1; j < n; j++) if (sc[j] > sc[bi]) bi = j;
+    if (bi !== i) { const tm = buf[i]; buf[i] = buf[bi]; buf[bi] = tm; const ts = sc[i]; sc[i] = sc[bi]; sc[bi] = ts; }
+    const m = buf[i];
+    if (ply === 0 && sExclude.length && sExclude.includes(m)) continue;
+    const mover = pos.side, pieceMoved = pos.board[m & 127];
+    pos.make(m);
+    if (pos.attacked(pos.ksq[mover >> 3], pos.side)) { pos.unmake(); continue; }
+    legal++;
+    const quiet = !(m & F_CAP) && !((m >> 14) & 7);
+    const nd = depth - 1;
+    let s;
+    if (legal === 1) s = -negamax(pos, nd, -beta, -alpha, ply + 1, true);
+    else {
+      if (depth >= 3 && quiet && !inChk && legal > 3) {
+        s = -negamax(pos, nd - (legal > 8 ? 2 : 1), -alpha - 1, -alpha, ply + 1, true);
+        if (s > alpha) s = -negamax(pos, nd, -alpha - 1, -alpha, ply + 1, true);
+      } else s = -negamax(pos, nd, -alpha - 1, -alpha, ply + 1, true);
+      if (s > alpha && s < beta) s = -negamax(pos, nd, -beta, -alpha, ply + 1, true);
+    }
+    pos.unmake();
+    if (sAborted) return 0;
+    if (s > best) { best = s; bestMove = m; if (ply === 0) sRootBest = m; }
+    if (s > alpha) alpha = s;
+    if (alpha >= beta) {
+      if (quiet) {
+        const k = killers[ply];
+        if (k[0] !== m) { k[1] = k[0]; k[0] = m; }
+        const hi = pieceMoved * 128 + ((m >> 7) & 127);
+        hist[hi] = Math.min(60000, hist[hi] + depth * depth);
+      }
+      break;
+    }
+  }
+  if (legal === 0) return inChk ? -(MATE - ply) : 0;
+  let flag = best >= beta ? 2 : (best > origAlpha ? 1 : 3);
+  if (!(ply === 0 && sExclude.length) && (ttFlag[ti] === 0 || ttKey[ti] !== pos.hhi || depth >= ttDepth[ti])) {
+    let st = best;
+    if (st > MATE - 100) st += ply; else if (st < -MATE + 100) st -= ply;
+    ttKey[ti] = pos.hhi; ttMove[ti] = bestMove; ttScore[ti] = st; ttDepth[ti] = depth > 120 ? 120 : depth; ttFlag[ti] = flag;
+  }
+  return best;
+}
+
+function extractPv(pos, first, maxLen) {
+  const pv = [];
+  if (!first) return pv;
+  pos.make(first); pv.push(first);
+  while (pv.length < maxLen) {
+    const ti = pos.hlo & TT_MASK;
+    if (!(ttFlag[ti] && ttKey[ti] === pos.hhi)) break;
+    const m = ttMove[ti];
+    if (!m || !pos.legalMoves().includes(m)) break;
+    pos.make(m); pv.push(m);
+    if (pos.isRepetition()) break;
+  }
+  for (let i = 0; i < pv.length; i++) pos.unmake();
+  return pv;
+}
+
+function searchRoot(pos, maxDepth, timeMs, exclude, onInfo) {
+  ttInit();
+  sNodes = 0; sAborted = false; sCheck = false; sExclude = exclude || [];
+  sDeadline = Date.now() + timeMs;
+  for (let i = 0; i < killers.length; i++) { killers[i][0] = 0; killers[i][1] = 0; }
+  for (let i = 0; i < hist.length; i++) hist[i] >>= 1;
+  let result = null;
+  for (let d = 1; d <= maxDepth; d++) {
+    sRootBest = 0;
+    sCheck = d > 1;
+    const s = negamax(pos, d, -INF, INF, 0, false);
+    if (sAborted) break;
+    if (!sRootBest) break;
+    result = { score: s, move: sRootBest, depth: d, nodes: sNodes };
+    result.pv = extractPv(pos, sRootBest, Math.min(14, d + 3));
+    if (onInfo) onInfo(result);
+    if (Math.abs(s) > MATE - 100 && d >= 4) break;
+    if (Date.now() > sDeadline) break;
+  }
+  if (result) result.nodes = sNodes;
+  return result;
+}
+
+// Задание для движка: несколько лучших вариантов на каждой глубине.
+function runGo(d, post) {
+  ttInit();
+  const pos = new Position(d.startFen);
+  for (const m of d.moves) pos.make(m);
+  const legal = pos.legalMoves();
+  if (!legal.length) { post({ type: 'done', id: d.id, lines: [] }); return; }
+  const nLines = Math.min(d.lines || 1, legal.length);
+  sNodes = 0; sAborted = false; sCheck = false; sExclude = [];
+  sDeadline = Date.now() + d.timeMs;
+  for (let i = 0; i < killers.length; i++) { killers[i][0] = 0; killers[i][1] = 0; }
+  for (let i = 0; i < hist.length; i++) hist[i] >>= 1;
+  let lines = [];
+  const maxD = d.maxDepth || 64;
+  for (let depth = 1; depth <= maxD; depth++) {
+    const cur = [], excl = [];
+    sCheck = depth > 1;
+    for (let li = 0; li < nLines; li++) {
+      sExclude = excl; sRootBest = 0;
+      const s = negamax(pos, depth, -INF, INF, 0, false);
+      if (sAborted || !sRootBest) break;
+      cur.push({ move: sRootBest, score: s, depth: depth, pv: extractPv(pos, sRootBest, Math.min(12, depth + 3)), nodes: sNodes });
+      excl.push(sRootBest);
+    }
+    sExclude = [];
+    if (sAborted || cur.length < nLines) break;
+    lines = cur;
+    for (let li = 0; li < cur.length; li++) {
+      post({ type: 'info', id: d.id, line: li, depth: depth, score: cur[li].score, move: cur[li].move, pv: cur[li].pv, nodes: sNodes });
+    }
+    if (nLines === 1 && Math.abs(cur[0].score) > MATE - 100 && depth >= 4) break;
+    if (Date.now() > sDeadline) break;
+  }
+  sExclude = [];
+  if (!lines.length) lines = [{ move: legal[0], score: 0, depth: 0, pv: [legal[0]], nodes: 0 }];
+  post({ type: 'done', id: d.id, lines: lines });
+}
+
+const BOOK = [["e4","e5","Nf3","Nc6","Bb5","a6","Ba4","Nf6","O-O","Be7","Re1","b5","Bb3","d6","c3","O-O","h3","Nb8","d4","Nbd7"],["e4","e5","Nf3","Nc6","Bb5","Nf6","O-O","Nxe4","d4","Nd6","Bxc6","dxc6","dxe5","Nf5","Qxd8","Kxd8","Nc3","Ke8","h3","h6"],["e4","e5","Nf3","Nc6","Bb5","a6","Ba4","Nf6","O-O","Nxe4","d4","b5","Bb3","d5","dxe5","Be6","c3","Be7","Nbd2","Nc5"],["e4","e5","Nf3","Nc6","Bc4","Bc5","c3","Nf6","d3","d6","O-O","O-O","Re1","a6","Bb3","Ba7"],["e4","e5","Nf3","Nc6","Bc4","Nf6","d3","Bc5","c3","d6","O-O","O-O","Re1","a6"],["e4","e5","Nf3","Nc6","d4","exd4","Nxd4","Nf6","Nxc6","bxc6","e5","Qe7","Qe2","Nd5","c4","Ba6"],["e4","e5","Nf3","Nf6","Nxe5","d6","Nf3","Nxe4","d4","d5","Bd3","Nc6","O-O","Be7","c4","Nb4","Be2","O-O","Nc3","Bf5"],["e4","c5","Nf3","d6","d4","cxd4","Nxd4","Nf6","Nc3","a6","Be3","e5","Nb3","Be6","f3","Be7","Qd2","O-O","O-O-O","Nbd7","g4","b5"],["e4","c5","Nf3","Nc6","d4","cxd4","Nxd4","Nf6","Nc3","d6","Bg5","e6","Qd2","a6","O-O-O","Bd7","f4","b5","Nxc6","Bxc6","Bxf6","gxf6"],["e4","c5","Nf3","e6","d4","cxd4","Nxd4","a6","Bd3","Nf6","O-O","Qc7","Qe2","d6","c4","g6"],["e4","c5","Nf3","d6","d4","cxd4","Nxd4","Nf6","Nc3","g6","Be3","Bg7","f3","O-O","Qd2","Nc6","Bc4","Bd7","O-O-O","Rc8","Bb3","Ne5"],["e4","c5","c3","Nf6","e5","Nd5","d4","cxd4","Nf3","Nc6","cxd4","d6","Bc4","Nb6","Bb5","dxe5","Nxe5","Bd7"],["e4","e6","d4","d5","Nc3","Nf6","Bg5","Be7","e5","Nfd7","Bxe7","Qxe7","f4","O-O","Nf3","c5","dxc5","Nc6"],["e4","e6","d4","d5","Nd2","Nf6","e5","Nfd7","Bd3","c5","c3","Nc6","Ne2","cxd4","cxd4","f6","exf6","Nxf6","Nf3","Bd6"],["e4","e6","d4","d5","Nc3","Bb4","e5","c5","a3","Bxc3","bxc3","Ne7","Qg4","Qc7","Qxg7","Rg8","Qxh7","cxd4"],["e4","c6","d4","d5","Nc3","dxe4","Nxe4","Bf5","Ng3","Bg6","h4","h6","Nf3","Nd7","h5","Bh7","Bd3","Bxd3","Qxd3","e6","Bf4","Qa5"],["e4","c6","d4","d5","e5","Bf5","Nf3","e6","Be2","c5","Be3","Nd7","O-O","Ne7","c3","Nc6"],["e4","d5","exd5","Qxd5","Nc3","Qa5","d4","Nf6","Nf3","c6","Bc4","Bf5","Bd2","e6","Qe2","Bb4"],["e4","d6","d4","Nf6","Nc3","g6","Nf3","Bg7","Be2","O-O","O-O","Bg4","Be3","Nc6","Qd2","e5","d5","Nd4"],["e4","g6","d4","Bg7","Nc3","d6","Nf3","Nf6","Be2","O-O","O-O","Bg4","Be3","Nc6"],["d4","d5","c4","e6","Nc3","Nf6","Bg5","Be7","e3","O-O","Nf3","h6","Bh4","b6","cxd5","Nxd5","Bxe7","Qxe7","Nxd5","exd5","Rc1","Be6"],["d4","d5","c4","c6","Nf3","Nf6","Nc3","e6","e3","Nbd7","Bd3","dxc4","Bxc4","b5","Bd3","Bb7","O-O","a6","e4","c5","d5","Qc7"],["d4","d5","c4","c6","Nf3","Nf6","Nc3","dxc4","a4","Bf5","e3","e6","Bxc4","Bb4","O-O","Nbd7","Qe2","Bg6"],["d4","Nf6","c4","g6","Nc3","Bg7","e4","d6","Nf3","O-O","Be2","e5","O-O","Nc6","d5","Ne7","Ne1","Nd7","Be3","f5"],["d4","Nf6","c4","g6","Nc3","d5","cxd5","Nxd5","e4","Nxc3","bxc3","Bg7","Nf3","c5","Rb1","O-O","Be2","Nc6","d5","Ne5"],["d4","Nf6","c4","e6","Nc3","Bb4","e3","O-O","Bd3","d5","Nf3","c5","O-O","Nc6","a3","Bxc3","bxc3","dxc4","Bxc4","Qc7"],["d4","Nf6","c4","e6","Nf3","b6","g3","Ba6","b3","Bb4","Bd2","Be7","Bg2","c6","Bc3","d5","Ne5","Nfd7"],["d4","Nf6","c4","e6","Nf3","d5","Nc3","Be7","Bg5","h6","Bh4","O-O","e3","Ne4","Bxe7","Qxe7","Rc1","c6","Be2","Nxc3","Rxc3","dxc4","Bxc4","Nd7"],["c4","e5","Nc3","Nf6","Nf3","Nc6","g3","d5","cxd5","Nxd5","Bg2","Nb6","O-O","Be7","a3","O-O","b4","Be6"],["c4","c5","Nf3","Nf6","Nc3","Nc6","g3","g6","Bg2","Bg7","O-O","O-O","d4","cxd4","Nxd4","Nxd4","Qxd4","d6"],["c4","Nf6","Nc3","e6","e4","d5","e5","d4","exf6","dxc3","bxc3","Qxf6","d4","c5","Nf3","Nc6","Be3","b6"],["Nf3","d5","g3","Nf6","Bg2","e6","O-O","Be7","d3","O-O","Nbd2","c5","e4","Nc6","Re1","b5"],["Nf3","Nf6","c4","g6","Nc3","Bg7","e4","d6","d4","O-O","Be2","e5","O-O","Nc6","d5","Ne7"],["d4","d5","Nf3","Nf6","Bf4","e6","e3","c5","c3","Nc6","Nbd2","Bd6","Bg3","O-O","Bd3","Qe7"]];
+
+/* ---------- PGN, запись ходов, итоги партии ---------- */
+const RU_PIECE = { K: 'Кр', Q: 'Ф', R: 'Л', B: 'С', N: 'К' };
+function ruSan(san) {
+  return san.replace(/^[KQRBN]/, c => RU_PIECE[c]).replace(/=([QRBN])/, (m, c) => '=' + RU_PIECE[c]);
+}
+
+function fmtScore(score) {
+  if (Math.abs(score) > MATE - 100) {
+    const n = Math.ceil((MATE - Math.abs(score)) / 2);
+    if (n === 0) return 'Мат';
+    return (score > 0 ? '+М' : '−М') + n;
+  }
+  const v = Math.abs(score / 100).toFixed(1);
+  if (v === '0.0') return '0.0';
+  return (score > 0 ? '+' : '−') + v;
+}
+function winPct(score) {
+  const c = Math.max(-2000, Math.min(2000, score));
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * c)) - 1);
+}
+
+// ход (число), -1 (неоднозначно) или null
+function parseSanToken(pos, rawTok, legal) {
+  const tok = rawTok.replace(/[+#!?]+$/, '').replace(/0/g, 'O');
+  if (/^O-O(-O)?$/.test(tok)) {
+    const queen = tok === 'O-O-O';
+    for (const m of legal) if ((m & F_CASTLE) && ((((m >> 7) & 127) < (m & 127)) === queen)) return m;
+    return null;
+  }
+  const mm = /^([NBRQK])?([a-h])?([1-8])?[x:-]?([a-h][1-8])(?:=?([NBRQ]))?$/.exec(tok);
+  if (!mm) return null;
+  const t = mm[1] ? PIECE_LETTERS.indexOf(mm[1]) + 1 : P;
+  const ff = mm[2] ? FILES.indexOf(mm[2]) : -1;
+  const fr = mm[3] ? (+mm[3] - 1) : -1;
+  const to = sqFromName(mm[4]);
+  const promo = mm[5] ? PIECE_LETTERS.indexOf(mm[5]) + 1 : 0;
+  const found = [];
+  for (const m of legal) {
+    const from = m & 127;
+    if (((m >> 7) & 127) !== to || (pos.board[from] & 7) !== t) continue;
+    if (ff >= 0 && (from & 7) !== ff) continue;
+    if (fr >= 0 && (from >> 4) !== fr) continue;
+    const mp = (m >> 14) & 7;
+    if (promo) { if (mp !== promo) continue; } else if (mp && mp !== Q) continue;
+    found.push(m);
+  }
+  return found.length === 1 ? found[0] : (found.length > 1 ? -1 : null);
+}
+
+function parsePgn(text) {
+  const headers = {};
+  text = String(text || '').replace(/\r/g, '');
+  const hre = /^\s*\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$/gm;
+  let hm;
+  while ((hm = hre.exec(text))) headers[hm[1]] = hm[2];
+  let body = text.replace(/^\s*\[(\w+)\s+"((?:[^"\\]|\\.)*)"\]\s*$/gm, ' ');
+  body = body.replace(/\{[^}]*\}/g, ' ').replace(/;[^\n]*/g, ' ');
+  let prev;
+  do { prev = body; body = body.replace(/\([^()]*\)/g, ' '); } while (body !== prev);
+  body = body.replace(/\$\d+/g, ' ').replace(/\d+\s*\.+/g, ' ');
+  const results = ['1-0', '0-1', '1/2-1/2', '*', '½-½'];
+  const tokens = body.split(/\s+/).filter(t => t && !results.includes(t));
+  const startFen = headers.FEN || START_FEN;
+  let pos;
+  try { pos = new Position(startFen); } catch (e) { return { error: 'Не удалось прочитать стартовую позицию.' }; }
+  const game = { headers, startFen, moves: [], error: null };
+  for (const tk of tokens) {
+    const legal = pos.legalMoves();
+    const r = parseSanToken(pos, tk, legal);
+    if (r === null || r === -1) {
+      game.error = (r === -1 ? 'Неоднозначный ход «' : 'Не удалось прочитать ход «') + tk + '» (после хода ' + (Math.floor(game.moves.length / 2) + 1) + ').';
+      break;
+    }
+    game.moves.push(r);
+    pos.make(r);
+  }
+  if (!game.moves.length && !game.error) game.error = 'В тексте не найдено ходов.';
+  return game;
+}
+
+function exportPgn(startFen, moves, result) {
+  const pos = new Position(startFen);
+  let out = '[Event "Партия на доске"]\n[Result "' + (result || '*') + '"]\n';
+  if (startFen !== START_FEN) out += '[SetUp "1"]\n[FEN "' + startFen + '"]\n';
+  out += '\n';
+  const parts = [];
+  for (const m of moves) {
+    const legal = pos.legalMoves();
+    const san = pos.san(m, legal);
+    if (pos.side === 0) parts.push(pos.full + '. ' + san);
+    else if (!parts.length) parts.push(pos.full + '... ' + san);
+    else parts.push(san);
+    pos.make(m);
+  }
+  return out + parts.join(' ') + ' ' + (result || '*');
+}
+
+function insufficient(pos) {
+  const b = pos.board;
+  let minors = 0, bishopsW = 0, bishopsB = 0;
+  for (let sq = 0; sq < 120; sq++) {
+    if (sq & 0x88) { sq += 7; continue; }
+    const t = b[sq] & 7;
+    if (!t || t === K) continue;
+    if (t === P || t === R || t === Q) return false;
+    minors++;
+    if (t === B) { if (((sq >> 4) + (sq & 7)) & 1) bishopsW++; else bishopsB++; }
+  }
+  if (minors <= 1) return true;
+  return minors === bishopsW + bishopsB && (bishopsW === 0 || bishopsB === 0);
+}
+
+// '' пока партия идёт; иначе текст результата
+function gameResult(pos) {
+  const legal = pos.legalMoves();
+  if (!legal.length) {
+    if (pos.inCheck()) return pos.side === 0 ? 'Мат. Победили чёрные.' : 'Мат. Победили белые.';
+    return 'Пат. Ничья.';
+  }
+  if (insufficient(pos)) return 'Ничья: не хватает материала.';
+  if (pos.half >= 100) return 'Ничья по правилу 50 ходов.';
+  if (pos.repetitionCount() >= 3) return 'Ничья: трёхкратное повторение.';
+  return '';
+}
+
+/* ---------- Приложение ---------- */
+const $ = id => document.getElementById(id);
+const GLYPH = ['', '\u265F\uFE0E', '\u265E', '\u265D', '\u265C', '\u265B', '\u265A'];
+const LEVEL_DEFS = [
+  { name: 'Новичок', time: 120, depth: 2, pick: 300, lines: 3 },
+  { name: 'Любитель', time: 200, depth: 4, pick: 80, lines: 2 },
+  { name: 'Клуб', time: 600, depth: 9 },
+  { name: 'Сильный', time: 1800, depth: 24 },
+  { name: 'Максимум', time: 4500, depth: 40 }
+];
+
+const S = {
+  startFen: START_FEN, moves: [], cur: 0, pos: null, sans: [],
+  mode: 'play', playerColor: 0, level: 2, flipped: false,
+  sel: -1, targets: [], thinking: false, result: '',
+  lines: [], engineOn: true, edit: null, promo: null, hintShown: false
+};
+
+/* ---------- Движок в фоновом потоке ---------- */
+const ENGINE_SRC = document.getElementById('engine-src').textContent;
+const WORKER_TAIL = '\nonmessage=function(e){var d=e.data;if(d&&d.type==="go")runGo(d,function(m){postMessage(m);});};';
+let worker = null, noWorker = false, handler = null, reqId = 0;
+
+function killWorker() { if (worker) { try { worker.terminate(); } catch (e) { } worker = null; } }
+function stopEngine() { reqId++; handler = null; killWorker(); setThinking(false); }
+
+function engineGo(opts, onInfo, onDone) {
+  killWorker();
+  const id = ++reqId;
+  handler = { id, onInfo, onDone, opts };
+  dispatchGo(id, opts);
+}
+function dispatchGo(id, opts) {
+  const job = Object.assign({ type: 'go', id, startFen: S.startFen, moves: S.moves.slice(0, S.cur) }, opts);
+  if (!noWorker) {
+    try {
+      const url = URL.createObjectURL(new Blob([ENGINE_SRC + WORKER_TAIL], { type: 'text/javascript' }));
+      worker = new Worker(url);
+      worker.onmessage = onEngineMsg;
+      worker.onerror = () => { noWorker = true; killWorker(); if (handler && handler.id === id) dispatchGo(id, opts); };
+      worker.postMessage(job);
+      return;
+    } catch (e) { noWorker = true; worker = null; }
+  }
+  // запасной режим: считаем в основном потоке с коротким лимитом
+  job.timeMs = Math.min(job.timeMs, 900);
+  setTimeout(() => { if (handler && handler.id === id) runGo(job, m => onEngineMsg({ data: m })); }, 30);
+}
+function onEngineMsg(e) {
+  const m = e.data;
+  if (!handler || m.id !== handler.id) return;
+  if (m.type === 'info') handler.onInfo && handler.onInfo(m);
+  else if (m.type === 'done') { const h = handler; handler = null; killWorker(); h.onDone && h.onDone(m); }
+}
+
+/* ---------- Состояние партии ---------- */
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+function rebuild() {
+  const p = new Position(S.startFen);
+  for (let i = 0; i < S.cur; i++) p.make(S.moves[i]);
+  S.pos = p;
+  const q = new Position(S.startFen);
+  S.sans = [];
+  for (let i = 0; i < S.moves.length; i++) {
+    const legal = q.legalMoves();
+    S.sans.push({ san: q.san(S.moves[i], legal), color: q.side, num: q.full, from: S.moves[i] & 127, to: (S.moves[i] >> 7) & 127 });
+    q.make(S.moves[i]);
+  }
+  S.result = gameResult(p);
+}
+
+function save() {
+  try { localStorage.setItem('chess-board-v1', JSON.stringify({ f: S.startFen, m: S.moves, c: S.cur, pc: S.playerColor, l: S.level, fl: S.flipped, md: S.mode })); } catch (e) { }
+}
+function restore() {
+  try {
+    const d = JSON.parse(localStorage.getItem('chess-board-v1') || 'null');
+    if (!d || !Array.isArray(d.m)) return false;
+    const p = new Position(d.f);
+    for (const m of d.m) { if (!p.legalMoves().includes(m)) return false; p.make(m); }
+    S.startFen = d.f; S.moves = d.m; S.cur = Math.min(d.c, d.m.length);
+    S.playerColor = d.pc === 8 ? 8 : 0; S.level = Math.max(0, Math.min(4, d.l | 0));
+    S.flipped = !!d.fl; S.mode = d.md === 'analyse' ? 'analyse' : 'play';
+    return true;
+  } catch (e) { return false; }
+}
+
+function setThinking(v) { S.thinking = v; renderStatus(); }
+
+function userCanMove() {
+  if (S.mode === 'edit' || S.result || S.thinking) return false;
+  if (S.cur !== S.moves.length && S.mode === 'play') return false;
+  if (S.mode === 'play') return S.pos.side === S.playerColor;
+  return true;
+}
+
+function applyMove(m) {
+  S.moves.length = S.cur;
+  S.moves.push(m);
+  S.cur++;
+  S.sel = -1; S.targets = []; S.lines = []; S.hintShown = false;
+  stopEngine();
+  rebuild();
+  save();
+  renderAll();
+  afterPosition();
+}
+
+function afterPosition() {
+  if (S.mode === 'edit' || S.result) { renderLines(); return; }
+  if (S.mode === 'play') {
+    if (S.cur === S.moves.length && S.pos.side !== S.playerColor) computerMove();
+  } else if (S.engineOn) startAnalysis(8000);
+}
+
+function goto(n) {
+  n = Math.max(0, Math.min(S.moves.length, n));
+  if (n === S.cur) return;
+  stopEngine();
+  S.cur = n; S.sel = -1; S.targets = []; S.lines = []; S.hintShown = false;
+  rebuild(); save(); renderAll();
+  afterPosition();
+}
+
+/* ---------- Компьютер ---------- */
+function bookMove() {
+  if (S.startFen !== START_FEN || S.cur !== S.moves.length || typeof BOOK === 'undefined') return 0;
+  const hist = S.sans.slice(0, S.cur).map(x => x.san);
+  const cand = [];
+  for (const line of BOOK) {
+    if (line.length <= hist.length) continue;
+    let ok = true;
+    for (let i = 0; i < hist.length; i++) if (line[i] !== hist[i].replace(/[+#]/g, '')) { ok = false; break; }
+    if (ok) cand.push(line[hist.length]);
+  }
+  if (!cand.length) return 0;
+  const san = cand[Math.floor(Math.random() * cand.length)];
+  const legal = S.pos.legalMoves();
+  return legal.find(m => S.pos.san(m, legal).replace(/[+#]/g, '') === san) || 0;
+}
+
+function computerMove() {
+  const lv = LEVEL_DEFS[S.level];
+  if (S.level >= 1) {
+    const bm = bookMove();
+    if (bm) { setThinking(true); setTimeout(() => { if (S.mode === 'play' && S.cur === S.moves.length && !S.result) { setThinking(false); applyMove(bm); } }, 450); return; }
+  }
+  setThinking(true);
+  engineGo({ timeMs: lv.time, maxDepth: lv.depth, lines: lv.lines || 1 }, null, msg => {
+    setThinking(false);
+    if (!msg.lines.length) return;
+    let pick = msg.lines[0];
+    if (lv.pick && msg.lines.length > 1) {
+      const ok = msg.lines.filter(l => l.score >= msg.lines[0].score - lv.pick);
+      pick = ok[Math.floor(Math.random() * ok.length)];
+    }
+    applyMove(pick.move);
+  });
+}
+
+/* ---------- Анализ и подсказки ---------- */
+function startAnalysis(ms) {
+  S.lines = [];
+  engineGo({ timeMs: ms, maxDepth: 40, lines: 1 }, m => {
+    S.lines[m.line] = { depth: m.depth, score: m.score, move: m.move, pv: m.pv };
+    renderLines(); renderBest(); renderBoard(); renderEval();
+  }, msg => {
+    msg.lines.forEach((l, i) => { S.lines[i] = { depth: l.depth, score: l.score, move: l.move, pv: l.pv, final: true }; });
+    renderLines(); renderBest(); renderBoard(); renderEval();
+  });
+}
+
+function showHint() {
+  if (S.result || S.mode === 'edit') return;
+  if (S.mode === 'play' && S.pos.side !== S.playerColor) return;
+  S.hintShown = true;
+  stopEngine();
+  startAnalysis(2500);
+  renderLines();
+}
+
+function lineSan(l) {
+  const p = new Position(S.pos.fen());
+  const out = [];
+  for (const m of l.pv) {
+    const legal = p.legalMoves();
+    if (!legal.includes(m)) break;
+    out.push((p.side === 0 ? p.full + '.' : (out.length ? '' : p.full + '…')) + ruSan(p.san(m, legal)));
+    p.make(m);
+  }
+  return out.join(' ');
+}
+function whiteScore(l) { return S.pos.side === 0 ? l.score : -l.score; }
+
+/* ---------- Отрисовка ---------- */
+function sqView(i) { // i = 0..63 сверху слева -> клетка 0x88
+  const row = i >> 3, col = i & 7;
+  const f = S.flipped ? 7 - col : col, r = S.flipped ? row : 7 - row;
+  return r * 16 + f;
+}
+function viewBoard() { return S.mode === 'edit' ? S.edit.board : S.pos.board; }
+
+function renderBoard() {
+  const b = viewBoard();
+  const lm = (S.mode !== 'edit' && S.cur > 0) ? S.sans[S.cur - 1] : null;
+  let checkSq = -1;
+  if (S.mode !== 'edit' && S.pos.inCheck()) checkSq = S.pos.ksq[S.pos.side >> 3];
+  let html = '';
+  for (let i = 0; i < 64; i++) {
+    const sq = sqView(i), r = sq >> 4, f = sq & 7, p = b[sq];
+    let cls = 'sq ' + (((r + f) & 1) ? 'l' : 'd');
+    if (lm && (sq === lm.from || sq === lm.to)) cls += ' last';
+    if (sq === S.sel) cls += ' sel';
+    if (sq === checkSq) cls += ' chk';
+    const isTarget = S.targets.includes(sq);
+    let inner = '';
+    const col = i & 7, row = i >> 3;
+    if (col === 0) inner += '<i class="co rk">' + (r + 1) + '</i>';
+    if (row === 7) inner += '<i class="co fl">' + FILES[f] + '</i>';
+    if (isTarget) inner += '<i class="tg' + (p ? ' cap' : '') + '"></i>';
+    if (p) inner += '<span class="pc ' + (p & 8 ? 'b' : 'w') + '">' + GLYPH[p & 7] + '</span>';
+    html += '<div class="' + cls + '" data-sq="' + sq + '">' + inner + '</div>';
+  }
+  html += arrowsSvg();
+  const el = $('board');
+  el.innerHTML = html;
+}
+
+function arrowsSvg() {
+  if (S.mode === 'edit') return '';
+  const show = S.mode === 'analyse' ? S.engineOn : S.hintShown;
+  if (!show || !S.lines.length) return '';
+  const c = sq => { const f = sq & 7, r = sq >> 4; return [(S.flipped ? 7 - f : f) + 0.5, (S.flipped ? r : 7 - r) + 0.5]; };
+  let g = '';
+  for (let i = S.lines.length - 1; i >= 0; i--) {
+    const l = S.lines[i]; if (!l || !l.move) continue;
+    const m = l.move, [x1, y1] = c(m & 127), [x2, y2] = c((m >> 7) & 127);
+    const len = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / len, uy = (y2 - y1) / len;
+    const hw = i === 0 ? 0.27 : 0.2, hl = i === 0 ? 0.5 : 0.38;
+    const tx = x2 - ux * 0.08, ty = y2 - uy * 0.08, bx = tx - ux * hl, by = ty - uy * hl, px = -uy * hw, py = ux * hw;
+    const sx = x1 + ux * 0.2, sy = y1 + uy * 0.2;
+    g += '<g class="ar a' + i + '"><line x1="' + sx.toFixed(2) + '" y1="' + sy.toFixed(2) + '" x2="' + bx.toFixed(2) + '" y2="' + by.toFixed(2) + '" stroke-width="' + (i === 0 ? 0.17 : 0.11) + '"/>' +
+      '<polygon points="' + tx.toFixed(2) + ',' + ty.toFixed(2) + ' ' + (bx + px).toFixed(2) + ',' + (by + py).toFixed(2) + ' ' + (bx - px).toFixed(2) + ',' + (by - py).toFixed(2) + '"/></g>';
+  }
+  return '<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">' + g + '</svg>';
+}
+
+function renderEval() {
+  const bar = $('evalbar');
+  const l = S.lines[0];
+  let w = 50, txt = '';
+  if (S.mode !== 'edit') {
+    if (S.result) {
+      w = /победили белые/.test(S.result) ? 100 : /победили чёрные/.test(S.result) ? 0 : 50;
+    } else if (l && (S.mode === 'analyse' || S.hintShown)) { w = winPct(whiteScore(l)); txt = fmtScore(whiteScore(l)); }
+  }
+  bar.style.setProperty('--w', w.toFixed(1) + '%');
+  bar.classList.toggle('flip', S.flipped);
+  $('evtxt').textContent = txt;
+}
+
+function renderStatus() {
+  const el = $('status');
+  let t;
+  if (S.mode === 'edit') t = 'Расставьте фигуры и нажмите «Готово»';
+  else if (S.result) t = S.result;
+  else if (S.thinking) t = 'Компьютер думает…';
+  else {
+    t = S.pos.side === 0 ? 'Ход белых' : 'Ход чёрных';
+    if (S.pos.inCheck()) t += ' · шах';
+    if (S.mode === 'play' && S.pos.side === S.playerColor && S.cur === S.moves.length) t += ' — ваш ход';
+    if (S.cur !== S.moves.length) t += ' · просмотр хода ' + S.cur + ' из ' + S.moves.length;
+  }
+  el.textContent = t;
+  el.classList.toggle('busy', S.thinking);
+  el.classList.toggle('over', !!S.result);
+}
+
+function renderLines() {
+  const box = $('lines');
+  const show = (S.mode === 'analyse' && S.engineOn) || (S.mode === 'play' && S.hintShown);
+  $('linesCard').hidden = !(S.mode === 'play' && S.hintShown);
+  if (!show) {
+    box.innerHTML = S.mode === 'analyse' ? '<p class="muted">Движок выключен.</p>' : '';
+    return;
+  }
+  if (S.result) { box.innerHTML = '<p class="muted">Партия окончена.</p>'; return; }
+  if (!S.lines.length) { box.innerHTML = '<p class="muted">Движок считает…</p>'; return; }
+  box.innerHTML = S.lines.map((l, i) => l ? (
+    '<button type="button" class="ln" data-line="' + i + '"><span class="sc mono' + (i === 0 ? ' best' : '') + '">' + fmtScore(whiteScore(l)) + '</span>' +
+    '<span class="pv mono">' + esc(lineSan(l)) + '</span><span class="dp mono">г' + l.depth + '</span></button>') : '').join('');
+}
+
+function renderMoves() {
+  const list = $('movelist');
+  if (S.mode === 'edit') { list.innerHTML = ''; return; }
+  if (!S.sans.length) { list.innerHTML = '<span class="muted">Ходов пока нет.</span>'; return; }
+  let h = '';
+  S.sans.forEach((x, i) => {
+    if (x.color === 0 || i === 0) h += '<span class="mn mono">' + x.num + (x.color === 0 ? '.' : '…') + '</span>';
+    h += '<button type="button" class="mv mono' + (S.cur === i + 1 ? ' on' : '') + '" data-ply="' + (i + 1) + '">' + esc(ruSan(x.san)) + '</button>';
+  });
+  list.innerHTML = h;
+  const on = list.querySelector('.mv.on');
+  if (on) list.scrollLeft = Math.max(0, on.offsetLeft - list.clientWidth / 2);
+}
+
+function renderControls() {
+  document.documentElement.dataset.mode = S.mode;
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === S.mode ? 'true' : 'false'));
+  $('engToggle').setAttribute('aria-pressed', S.engineOn ? 'true' : 'false');
+  $('undo').disabled = S.cur === 0 || S.mode === 'edit';
+  const e = S.edit;
+  if (e) {
+    document.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool) === String(e.tool) ? 'true' : 'false'));
+    document.querySelectorAll('[data-side]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.side === e.side ? 'true' : 'false'));
+    document.querySelectorAll('[data-cast]').forEach(b => b.setAttribute('aria-pressed', (e.castling & +b.dataset.cast) ? 'true' : 'false'));
+  }
+  $('promo').hidden = !S.promo;
+}
+
+function renderBest() {
+  const box = $('best');
+  const l = S.lines[0];
+  const on = S.mode === 'analyse' && S.engineOn && !S.result;
+  box.hidden = !on;
+  if (!on) return;
+  $('bestWho').textContent = 'Лучший ход для ' + (S.pos.side === 0 ? 'белых' : 'чёрных');
+  if (!l) { $('bestMove').textContent = 'считаю…'; $('bestEval').textContent = ''; $('bestPlay').disabled = true; return; }
+  const legal = S.pos.legalMoves();
+  $('bestMove').textContent = legal.includes(l.move) ? ruSan(S.pos.san(l.move, legal)) : '…';
+  $('bestEval').textContent = 'оценка ' + fmtScore(whiteScore(l)) + ' · глубина ' + l.depth;
+  $('bestPlay').disabled = false;
+}
+
+function renderAll() { renderBest(); renderBoard(); renderStatus(); renderEval(); renderLines(); renderMoves(); renderControls(); }
+
+/* ---------- Ходы пользователя ---------- */
+function movesFromTo(from, to) { return S.pos.legalMoves().filter(m => (m & 127) === from && ((m >> 7) & 127) === to); }
+function targetsFor(from) { return S.pos.legalMoves().filter(m => (m & 127) === from).map(m => (m >> 7) & 127); }
+
+function tryMove(from, to) {
+  const ms = movesFromTo(from, to);
+  if (!ms.length) return false;
+  if (ms.length > 1) {
+    S.promo = { from, to, moves: ms };
+    const side = S.pos.side;
+    $('promoOpts').innerHTML = [Q, R, B, N].map(t => '<button type="button" class="pcbtn" data-promo="' + t + '"><span class="pc ' + (side ? 'b' : 'w') + '">' + GLYPH[t] + '</span></button>').join('');
+    S.sel = -1; S.targets = [];
+    renderAll();
+    return true;
+  }
+  applyMove(ms[0]);
+  return true;
+}
+
+let drag = null;
+function sqAt(e) {
+  const r = $('board').getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  if (x < 0 || x >= 1 || y < 0 || y >= 1) return -1;
+  return sqView(Math.floor(y * 8) * 8 + Math.floor(x * 8));
+}
+
+function editPlace(sq) {
+  const e = S.edit, t = e.tool;
+  if (t === 'move') return;
+  if (t === 'erase') e.board[sq] = 0;
+  else {
+    const piece = +t;
+    if ((piece & 7) === K) { for (let s = 0; s < 120; s++) { if (!(s & 0x88) && e.board[s] === piece) e.board[s] = 0; } }
+    e.board[sq] = (e.board[sq] === piece) ? 0 : piece;
+  }
+  $('editMsg').hidden = true;
+  renderBoard();
+}
+
+function onDown(e) {
+  const sq = sqAt(e);
+  if (sq < 0 || S.promo) return;
+  if (S.mode === 'edit') { editPlace(sq); return; }
+  if (!userCanMove()) return;
+  if (S.sel >= 0 && S.targets.includes(sq)) { tryMove(S.sel, sq); return; }
+  const p = S.pos.board[sq];
+  if (p && (p & 8) === S.pos.side) {
+    const was = S.sel === sq;
+    S.sel = sq; S.targets = targetsFor(sq);
+    drag = { sq, x: e.clientX, y: e.clientY, moved: false, was, id: e.pointerId, ghost: null };
+    try { $('board').setPointerCapture(e.pointerId); } catch (er) { }
+    renderBoard();
+  } else { S.sel = -1; S.targets = []; renderBoard(); }
+}
+function onMove(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
+    drag.moved = true;
+    const src = $('board').querySelector('[data-sq="' + drag.sq + '"] .pc');
+    if (src) {
+      const g = src.cloneNode(true); g.className += ' ghost';
+      const size = $('board').clientWidth / 8;
+      g.style.fontSize = (size * 0.95) + 'px'; g.style.width = size + 'px'; g.style.height = size + 'px';
+      document.body.appendChild(g); drag.ghost = g; src.style.opacity = '.25';
+    }
+  }
+  if (drag.ghost) {
+    const size = $('board').clientWidth / 8;
+    drag.ghost.style.left = (e.clientX - size / 2) + 'px'; drag.ghost.style.top = (e.clientY - size * 0.9) + 'px';
+  }
+}
+function onUp(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  if (d.ghost) d.ghost.remove();
+  if (d.moved) {
+    const to = sqAt(e);
+    if (to >= 0 && to !== d.sq && S.targets.includes(to)) { tryMove(d.sq, to); return; }
+    renderBoard();
+  } else if (d.was) { S.sel = -1; S.targets = []; renderBoard(); }
+}
+
+/* ---------- Редактор позиции ---------- */
+function enterEdit() {
+  stopEngine();
+  const b = new Int8Array(128);
+  b.set(S.pos.board);
+  S.edit = { board: b, side: S.pos.side, castling: S.pos.castling, tool: 'move' };
+  S.mode = 'edit'; S.sel = -1; S.targets = []; S.lines = []; S.hintShown = false;
+  $('editMsg').hidden = true;
+  renderAll();
+}
+function editFen() {
+  const e = S.edit;
+  let s = '';
+  for (let r = 7; r >= 0; r--) {
+    let n = 0;
+    for (let f = 0; f < 8; f++) {
+      const p = e.board[r * 16 + f];
+      if (!p) { n++; continue; }
+      if (n) { s += n; n = 0; }
+      const ch = 'pnbrqk'[(p & 7) - 1]; s += (p & 8) ? ch : ch.toUpperCase();
+    }
+    if (n) s += n;
+    if (r) s += '/';
+  }
+  const b = e.board; let c = '';
+  if ((e.castling & 1) && b[4] === K && b[7] === R) c += 'K';
+  if ((e.castling & 2) && b[4] === K && b[0] === R) c += 'Q';
+  if ((e.castling & 4) && b[116] === (K | 8) && b[119] === (R | 8)) c += 'k';
+  if ((e.castling & 8) && b[116] === (K | 8) && b[112] === (R | 8)) c += 'q';
+  return s + ' ' + (e.side ? 'b' : 'w') + ' ' + (c || '-') + ' - 0 1';
+}
+function finishEdit() {
+  const msg = $('editMsg');
+  let fen;
+  try {
+    fen = editFen();
+    const p = new Position(fen);
+    let w = 0, bl = 0, pawnBad = false;
+    for (let s = 0; s < 120; s++) {
+      if (s & 0x88) { s += 7; continue; }
+      const x = p.board[s]; if (!x) continue;
+      if (x & 8) bl++; else w++;
+      if ((x & 7) === P && ((s >> 4) === 0 || (s >> 4) === 7)) pawnBad = true;
+    }
+    if (pawnBad) throw new Error('Пешки не могут стоять на первой и последней горизонтали.');
+    if (w > 16 || bl > 16) throw new Error('У одной стороны не может быть больше 16 фигур.');
+    if (p.attacked(p.ksq[(p.side ^ 8) >> 3], p.side)) throw new Error('Король стороны, которая не ходит, стоит под шахом: такая позиция невозможна.');
+    if (gameResult(p) && !p.legalMoves().length === false) { /* ничья по материалу допустима */ }
+  } catch (er) { msg.textContent = er.message; msg.hidden = false; return; }
+  S.startFen = fen; S.moves = []; S.cur = 0; S.edit = null;
+  S.mode = 'analyse'; S.playerColor = S.pos ? S.playerColor : 0;
+  rebuild(); save(); renderAll(); afterPosition();
+}
+
+/* ---------- Режимы и листы ---------- */
+function setMode(m) {
+  if (m === S.mode) return;
+  if (S.mode === 'edit') { S.edit = null; }
+  stopEngine();
+  S.mode = m; S.sel = -1; S.targets = []; S.lines = []; S.hintShown = false;
+  if (m === 'edit') { enterEdit(); return; }
+  if (m === 'play') { S.cur = S.moves.length; rebuild(); }
+  save(); renderAll(); afterPosition();
+}
+
+function openSheet(id) { $(id).hidden = false; }
+function closeSheets() { document.querySelectorAll('.sheet').forEach(s => s.hidden = true); }
+
+function newGame(color, level) {
+  stopEngine();
+  S.startFen = START_FEN; S.moves = []; S.cur = 0; S.level = level;
+  S.playerColor = color === 'r' ? (Math.random() < 0.5 ? 0 : 8) : (color === 'b' ? 8 : 0);
+  S.flipped = S.playerColor === 8; S.mode = 'play'; S.sel = -1; S.targets = []; S.lines = []; S.hintShown = false; S.edit = null;
+  rebuild(); save(); renderAll(); afterPosition();
+}
+
+function loadFen() {
+  const msg = $('ioMsg'); msg.textContent = ''; msg.hidden = true;
+  try {
+    const fen = $('fenBox').value.trim();
+    new Position(fen);
+    stopEngine();
+    S.startFen = fen; S.moves = []; S.cur = 0; S.mode = 'analyse'; S.lines = []; S.sel = -1; S.targets = [];
+    rebuild(); save(); closeSheets(); renderAll(); afterPosition();
+  } catch (e) { msg.textContent = 'Не удалось прочитать FEN. Проверьте строку.'; msg.hidden = false; }
+}
+function loadPgn() {
+  const msg = $('ioMsg'); msg.textContent = ''; msg.hidden = true;
+  const g = parsePgn($('pgnBox').value);
+  if (g.error && !(g.moves && g.moves.length)) { msg.textContent = g.error; msg.hidden = false; return; }
+  stopEngine();
+  S.startFen = g.startFen; S.moves = g.moves; S.cur = g.moves.length; S.mode = 'analyse'; S.lines = []; S.sel = -1; S.targets = [];
+  rebuild(); save(); closeSheets(); renderAll(); afterPosition();
+  if (g.error) { /* частично прочитано */ }
+}
+function openIO() {
+  $('fenBox').value = S.pos.fen();
+  $('pgnBox').value = exportPgn(S.startFen, S.moves.slice(0, S.moves.length), S.result.includes('белые') ? '1-0' : S.result.includes('чёрные') ? '0-1' : S.result ? '1/2-1/2' : '*');
+  $('ioMsg').hidden = true;
+  openSheet('sheetIO');
+}
+function copyFrom(id, btn) {
+  const el = $(id);
+  const done = () => { const t = btn.textContent; btn.textContent = 'Скопировано'; setTimeout(() => btn.textContent = t, 1400); };
+  const fallback = () => { el.focus(); el.select(); try { document.execCommand('copy'); done(); } catch (e) { } };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(el.value).then(done, fallback); else fallback();
+}
+
+/* ---------- Запуск ---------- */
+function init() {
+  const board = $('board');
+  board.addEventListener('pointerdown', onDown);
+  board.addEventListener('pointermove', onMove);
+  board.addEventListener('pointerup', onUp);
+  board.addEventListener('pointercancel', e => { if (drag && drag.ghost) drag.ghost.remove(); drag = null; renderBoard(); });
+
+  document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  document.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
+    const a = b.dataset.act;
+    if (a === 'first') goto(0); else if (a === 'prev') goto(S.cur - 1); else if (a === 'next') goto(S.cur + 1); else if (a === 'last') goto(S.moves.length);
+    else if (a === 'flip') { S.flipped = !S.flipped; save(); renderBoard(); renderEval(); }
+    else if (a === 'hint') showHint();
+    else if (a === 'new') openSheet('sheetNew');
+    else if (a === 'io') openIO();
+    else if (a === 'undo') {
+      if (S.mode === 'play') {
+        // откатываем до позиции, где ходит игрок
+        let t = Math.max(0, S.cur - 1);
+        const probe = new Position(S.startFen);
+        const sides = [];
+        for (let i = 0; i <= S.moves.length; i++) { sides.push(probe.side); if (i < S.moves.length) probe.make(S.moves[i]); }
+        while (t > 0 && sides[t] !== S.playerColor) t--;
+        stopEngine(); S.moves.length = t; S.cur = t; S.sel = -1; S.targets = []; S.lines = []; S.hintShown = false;
+        rebuild(); save(); renderAll(); afterPosition();
+      } else goto(S.cur - 1);
+    }
+    else if (a === 'done') finishEdit();
+    else if (a === 'clear') { S.edit.board.fill(0); S.edit.castling = 0; renderBoard(); renderControls(); }
+    else if (a === 'start') { const p = new Position(START_FEN); S.edit.board.set(p.board); S.edit.castling = 15; S.edit.side = 0; renderBoard(); renderControls(); }
+    else if (a === 'closeSheet') closeSheets();
+    else if (a === 'loadFen') loadFen();
+    else if (a === 'loadPgn') loadPgn();
+    else if (a === 'copyFen') copyFrom('fenBox', b);
+    else if (a === 'copyPgn') copyFrom('pgnBox', b);
+  }));
+  $('engToggle').addEventListener('click', () => {
+    S.engineOn = !S.engineOn;
+    if (!S.engineOn) { stopEngine(); S.lines = []; } else if (S.mode === 'analyse') startAnalysis(8000);
+    renderAll();
+  });
+  document.querySelectorAll('[data-tool]').forEach(b => b.addEventListener('click', () => { S.edit.tool = b.dataset.tool; renderControls(); }));
+  document.querySelectorAll('[data-side]').forEach(b => b.addEventListener('click', () => { S.edit.side = +b.dataset.side; renderControls(); }));
+  document.querySelectorAll('[data-cast]').forEach(b => b.addEventListener('click', () => { S.edit.castling ^= +b.dataset.cast; renderControls(); }));
+  $('promoOpts').addEventListener('click', e => {
+    const b = e.target.closest('[data-promo]'); if (!b || !S.promo) return;
+    const t = +b.dataset.promo, pr = S.promo; S.promo = null;
+    const m = pr.moves.find(x => ((x >> 14) & 7) === t);
+    if (m) applyMove(m); else renderAll();
+  });
+  $('bestPlay').addEventListener('click', () => { const l = S.lines[0]; if (l && !S.result && S.mode === 'analyse' && userCanMove()) applyMove(l.move); });
+  $('promoCancel').addEventListener('click', () => { S.promo = null; renderAll(); });
+  $('movelist').addEventListener('click', e => { const b = e.target.closest('[data-ply]'); if (b) goto(+b.dataset.ply); });
+  $('lines').addEventListener('click', e => {
+    const b = e.target.closest('[data-line]'); if (!b) return;
+    const l = S.lines[+b.dataset.line];
+    if (l && !S.result && S.mode === 'analyse') applyMove(l.move);
+  });
+  document.querySelectorAll('.sheet').forEach(s => s.addEventListener('click', e => { if (e.target === s) closeSheets(); }));
+  let selColor = 'w', selLevel = S.level;
+  const paintNew = () => {
+    document.querySelectorAll('[data-color]').forEach(b => b.setAttribute('aria-pressed', b.dataset.color === selColor ? 'true' : 'false'));
+    document.querySelectorAll('[data-level]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.level === selLevel ? 'true' : 'false'));
+  };
+  document.querySelectorAll('[data-color]').forEach(b => b.addEventListener('click', () => { selColor = b.dataset.color; paintNew(); }));
+  document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => { selLevel = +b.dataset.level; paintNew(); }));
+  $('startGame').addEventListener('click', () => { closeSheets(); newGame(selColor, selLevel); });
+  $('levels').innerHTML = LEVEL_DEFS.map((l, i) => '<button type="button" class="seg" data-level="' + i + '" aria-pressed="false">' + l.name + '</button>').join('');
+  document.querySelectorAll('[data-level]').forEach(b => b.addEventListener('click', () => { selLevel = +b.dataset.level; paintNew(); }));
+  $('sheetNew').addEventListener('transitionstart', paintNew);
+  paintNew();
+
+  document.addEventListener('keydown', e => {
+    if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
+    if (e.key === 'ArrowLeft') goto(S.cur - 1); else if (e.key === 'ArrowRight') goto(S.cur + 1);
+    else if (e.key === 'Home') goto(0); else if (e.key === 'End') goto(S.moves.length);
+    else if (e.key === 'f') { S.flipped = !S.flipped; renderBoard(); renderEval(); }
+    else if (e.key === 'Escape') closeSheets();
+  });
+  const setSq = () => document.documentElement.style.setProperty('--sq', (board.clientWidth / 8).toFixed(1) + 'px');
+  if (window.ResizeObserver) new ResizeObserver(setSq).observe(board);
+  setSq();
+
+  $('pgnBox').value = ''; 
+  if (!restore()) { S.startFen = START_FEN; S.moves = []; S.cur = 0; }
+  rebuild();
+  renderAll();
+  afterPosition();
+}
+init();
+
+</script>
+</body></html>
